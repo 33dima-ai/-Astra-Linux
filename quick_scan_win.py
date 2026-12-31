@@ -7,8 +7,14 @@ from tkinter import ttk, messagebox
 from PIL import Image
 import win32com.client
 
+try:
+    import twain
+    HAS_TWAIN = True
+except ImportError:
+    HAS_TWAIN = False
+
 APP_NAME = "Быстрый сканер"
-APP_VERSION = "1.1.0"
+APP_VERSION = "1.2.0"
 COPYRIGHT_OWNER = "© 2026 Овчинников В.Е. Все права защищены."
 
 if len(sys.argv) > 1 and sys.argv[1] in ("--version", "-v"):
@@ -23,11 +29,11 @@ class QuickScannerWinApp:
     def __init__(self, root):
         self.root = root
         self.root.title(APP_NAME)
-        self.root.geometry("400x360")
+        self.root.geometry("410x365")
         self.root.resizable(False, False)
         self.counter = 1
         self.pdf_pages = []
-        self.devices_map = {}  # Имя устройства -> DeviceID в WIA
+        self.devices_map = {}
 
         self.root.protocol("WM_DELETE_WINDOW", self.on_close)
 
@@ -35,12 +41,12 @@ class QuickScannerWinApp:
         self.label = tk.Label(root, text="Готов к сканированию", font=("Arial", 11, "bold"))
         self.label.pack(pady=8)
 
-        # Блок выбора сканера / драйвера WIA
-        dev_frame = tk.LabelFrame(root, text="Сканер / Драйвер (WIA)", padx=8, pady=5)
+        # Блок выбора сканера / драйвера (WIA / TWAIN)
+        dev_frame = tk.LabelFrame(root, text="Сканер / Драйвер (WIA и TWAIN)", padx=8, pady=5)
         dev_frame.pack(fill=tk.X, padx=15, pady=4)
 
         self.device_var = tk.StringVar()
-        self.device_combo = ttk.Combobox(dev_frame, textvariable=self.device_var, state="readonly", width=38)
+        self.device_combo = ttk.Combobox(dev_frame, textvariable=self.device_var, state="readonly", width=40)
         self.device_combo.pack(side=tk.LEFT, padx=(0, 5))
 
         self.btn_refresh = tk.Button(dev_frame, text="↻", width=3, command=self.refresh_devices)
@@ -91,61 +97,63 @@ class QuickScannerWinApp:
         tk.Label(root, text=COPYRIGHT_OWNER, font=("Arial", 8), fg="gray").pack(side=tk.BOTTOM, pady=4)
 
         self.root.after(100, self.refresh_devices)
-
     def refresh_devices(self):
-        self.label.config(text="Поиск WIA-драйверов...", fg="blue")
+        self.label.config(text="Поиск драйверов WIA и TWAIN...", fg="blue")
         self.root.update()
         self.devices_map.clear()
 
+        # 1. Поиск WIA-драйверов
         try:
             manager = win32com.client.Dispatch("WIA.DeviceManager")
             for info in manager.DeviceInfos:
-                # Type == 1 означает сканер (WiaDeviceType.ScannerDeviceType)
                 if info.Type == 1:
                     name = info.Properties("Name").Value
                     dev_id = info.DeviceID
-                    display_name = name
+                    display_name = f"[WIA] {name}"
                     if display_name in self.devices_map:
-                        display_name = f"{name} ({dev_id[-6:]})"
-                    self.devices_map[display_name] = dev_id
+                        display_name = f"[WIA] {name} ({dev_id[-6:]})"
+                    self.devices_map[display_name] = ("WIA", dev_id)
+        except Exception:
+            pass
 
-            if self.devices_map:
-                items = list(self.devices_map.keys())
-                self.device_combo["values"] = items
-                self.device_combo.current(0)
-                self.label.config(text=f"Найдено устройств: {len(items)}", fg="green")
-            else:
-                self.device_combo["values"] = ["WIA-сканеры не найдены"]
-                self.device_combo.current(0)
-                self.label.config(text="Сканеры не обнаружены", fg="red")
-        except Exception as e:
-            self.device_combo["values"] = ["Ошибка службы WIA"]
+        # 2. Поиск TWAIN-драйверов
+        if HAS_TWAIN:
+            sm = None
+            try:
+                sm = twain.SourceManager(self.root.winfo_id())
+                for ds_name in sm.GetSourceList():
+                    display_name = f"[TWAIN] {ds_name}"
+                    if display_name not in self.devices_map:
+                        self.devices_map[display_name] = ("TWAIN", ds_name)
+            except Exception:
+                pass
+            finally:
+                if sm:
+                    try:
+                        sm.destroy()
+                    except Exception:
+                        pass
+
+        if self.devices_map:
+            items = list(self.devices_map.keys())
+            self.device_combo["values"] = items
             self.device_combo.current(0)
-            self.label.config(text="Ошибка службы WIA", fg="red")
+            self.label.config(text=f"Найдено драйверов: {len(items)}", fg="green")
+        else:
+            self.device_combo["values"] = ["Сканеры не найдены"]
+            self.device_combo.current(0)
+            self.label.config(text="Сканеры не обнаружены", fg="red")
 
     def show_about(self):
         messagebox.showinfo(
             "О программе",
-            f"{APP_NAME} (quick-scan)\nВерсия: {APP_VERSION}\n\n"
+            f"{APP_NAME} (quick-scan)\nВерсия: {APP_VERSION}\n"
+            f"Поддержка интерфейсов: WIA, TWAIN\n\n"
             f"Правообладатель:\nОвчинников В.Е.\n{COPYRIGHT_OWNER}"
         )
 
-    def _capture_image(self):
-        selected = self.device_var.get()
-        dev_id = self.devices_map.get(selected)
-        if not dev_id:
-            raise RuntimeError("Не выбран сканер. Нажмите «↻» для обновления списка.")
-
-        self.label.config(text="Идет сканирование...", fg="blue")
-        self.root.update()
-
-        temp_bmp = os.path.join(SCAN_DIR, "temp_raw.bmp")
-        if os.path.exists(temp_bmp):
-            os.remove(temp_bmp)
-
-        dpi = int(self.dpi_var.get())
-        intent = 1 if self.mode_var.get() == "Color" else 2
-
+    def _capture_wia(self, dev_id, dpi, is_color, temp_bmp):
+        intent = 1 if is_color else 2
         manager = win32com.client.Dispatch("WIA.DeviceManager")
         device = None
         for info in manager.DeviceInfos:
@@ -154,7 +162,7 @@ class QuickScannerWinApp:
                 break
 
         if not device:
-            raise RuntimeError("Выбранный сканер недоступен или отключен.")
+            raise RuntimeError("Выбранный WIA-сканер недоступен или отключен.")
 
         item = device.Items[1]
         try:
@@ -164,13 +172,73 @@ class QuickScannerWinApp:
         except Exception:
             pass
 
-        # Прямая передача без диалогового окна выбора устройства
         image_file = item.Transfer("{B96B3CAB-0728-11D3-9D7B-0000F81EF32E}")
         image_file.SaveFile(temp_bmp)
 
-        img = Image.open(temp_bmp).convert("RGB")
+    def _capture_twain(self, ds_name, dpi, is_color, temp_bmp):
+        if not HAS_TWAIN:
+            raise RuntimeError("Модуль TWAIN не встроен в сборку.")
+
+        sm = twain.SourceManager(self.root.winfo_id())
+        ss = None
+        try:
+            ss = sm.OpenSource(ds_name)
+            if not ss:
+                raise RuntimeError(f"Не удалось открыть TWAIN-драйвер: {ds_name}")
+
+            try:
+                ss.SetCapability(twain.ICAP_XRESOLUTION, twain.TWTY_FIX32, float(dpi))
+                ss.SetCapability(twain.ICAP_YRESOLUTION, twain.TWTY_FIX32, float(dpi))
+                pixel_type = 2 if is_color else 1
+                ss.SetCapability(twain.ICAP_PIXELTYPE, twain.TWTY_UINT16, pixel_type)
+            except Exception:
+                pass
+
+            ss.RequestAcquire(0, 0)
+            info = ss.GetImageInfo()
+            if info:
+                handle, _ = ss.XferImageNatively()
+                twain.DIBToBMFile(handle, temp_bmp)
+                twain.GlobalFree(handle)
+            else:
+                raise RuntimeError("Сканер не передал изображение.")
+        finally:
+            if ss:
+                try:
+                    ss.destroy()
+                except Exception:
+                    pass
+            try:
+                sm.destroy()
+            except Exception:
+                pass
+    def _capture_image(self):
+        selected = self.device_var.get()
+        target = self.devices_map.get(selected)
+        if not target:
+            raise RuntimeError("Не выбран сканер. Нажмите «↻» для обновления списка.")
+
+        driver_type, target_id = target
+        self.label.config(text="Идет сканирование...", fg="blue")
+        self.root.update()
+
+        temp_bmp = os.path.join(SCAN_DIR, "temp_raw.bmp")
         if os.path.exists(temp_bmp):
             os.remove(temp_bmp)
+
+        dpi = int(self.dpi_var.get())
+        is_color = self.mode_var.get() == "Color"
+
+        if driver_type == "WIA":
+            self._capture_wia(target_id, dpi, is_color, temp_bmp)
+        else:
+            self._capture_twain(target_id, dpi, is_color, temp_bmp)
+
+        if not os.path.exists(temp_bmp):
+            raise RuntimeError("Файл изображения не был сформирован драйвером.")
+
+        img = Image.open(temp_bmp).convert("RGB")
+        os.remove(temp_bmp)
         return img
 
     def scan_jpg(self):
