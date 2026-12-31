@@ -20,7 +20,7 @@ except Exception:
     HAS_TWAIN = False
 
 APP_NAME = "Быстрый сканер"
-APP_VERSION = "1.5.0"
+APP_VERSION = "1.6.0"
 COPYRIGHT_OWNER = "© 2026 Овчинников В.Е. Все права защищены."
 
 if len(sys.argv) > 1 and sys.argv[1] in ("--version", "-v"):
@@ -35,7 +35,7 @@ class QuickScannerWinApp:
     def __init__(self, root):
         self.root = root
         self.root.title(APP_NAME)
-        self.root.geometry("435x545")
+        self.root.geometry("440x565")
         self.root.resizable(False, False)
         self.counter = 1
         self.page_seq = 1
@@ -51,7 +51,7 @@ class QuickScannerWinApp:
         dev_frame.pack(fill=tk.X, padx=15, pady=4)
 
         self.device_var = tk.StringVar()
-        self.device_combo = ttk.Combobox(dev_frame, textvariable=self.device_var, state="readonly", width=43)
+        self.device_combo = ttk.Combobox(dev_frame, textvariable=self.device_var, state="readonly", width=44)
         self.device_combo.pack(side=tk.LEFT, padx=(0, 5))
 
         self.btn_refresh = tk.Button(dev_frame, text="↻", width=3, command=self.refresh_devices)
@@ -84,7 +84,7 @@ class QuickScannerWinApp:
         self.btn_pdf_page.grid(row=0, column=1, padx=6)
 
         self.btn_load_pdf = tk.Button(
-            root, text="📂 + Загрузить страницы из PDF-файла", width=39,
+            root, text="📂 + Загрузить страницы из PDF-файла", width=40,
             bg="#ede7f6", command=self.load_pdf_file
         )
         self.btn_load_pdf.pack(pady=4)
@@ -92,20 +92,21 @@ class QuickScannerWinApp:
         pdf_list_frame = tk.LabelFrame(root, text="Порядок страниц (двойной клик — просмотр)", padx=8, pady=5)
         pdf_list_frame.pack(fill=tk.X, padx=15, pady=4)
 
-        self.pages_listbox = tk.Listbox(pdf_list_frame, height=6, width=34, selectmode=tk.SINGLE)
+        self.pages_listbox = tk.Listbox(pdf_list_frame, height=7, width=34, selectmode=tk.SINGLE)
         self.pages_listbox.pack(side=tk.LEFT, fill=tk.BOTH, expand=True, padx=(0, 6))
         self.pages_listbox.bind("<Double-Button-1>", lambda e: self.preview_page())
 
         order_btn_frame = tk.Frame(pdf_list_frame)
         order_btn_frame.pack(side=tk.RIGHT, fill=tk.Y)
 
-        tk.Button(order_btn_frame, text="👁 Просмотр", width=11, command=self.preview_page).pack(pady=1)
-        tk.Button(order_btn_frame, text="▲ Вверх", width=11, command=self.move_page_up).pack(pady=1)
-        tk.Button(order_btn_frame, text="▼ Вниз", width=11, command=self.move_page_down).pack(pady=1)
-        tk.Button(order_btn_frame, text="✕ Удалить", width=11, fg="red", command=self.remove_page).pack(pady=1)
+        tk.Button(order_btn_frame, text="👁 Просмотр", width=12, command=self.preview_page).pack(pady=1)
+        tk.Button(order_btn_frame, text="↻ Поворот 90°", width=12, command=self.rotate_page).pack(pady=1)
+        tk.Button(order_btn_frame, text="▲ Вверх", width=12, command=self.move_page_up).pack(pady=1)
+        tk.Button(order_btn_frame, text="▼ Вниз", width=12, command=self.move_page_down).pack(pady=1)
+        tk.Button(order_btn_frame, text="✕ Удалить", width=12, fg="red", command=self.remove_page).pack(pady=1)
 
         self.btn_save_pdf = tk.Button(
-            root, text="Сохранить PDF (0 стр.)", width=39,
+            root, text="Сохранить PDF (0 стр.)", width=40,
             bg="#c8e6c9", state=tk.DISABLED, command=self.save_pdf
         )
         self.btn_save_pdf.pack(pady=6)
@@ -175,7 +176,9 @@ class QuickScannerWinApp:
     def _update_pages_ui(self, select_idx=None):
         self.pages_listbox.delete(0, tk.END)
         for idx, page_item in enumerate(self.pdf_pages, start=1):
-            self.pages_listbox.insert(tk.END, f"{idx}. {page_item['title']}")
+            angle = page_item.get("angle", 0)
+            suffix = f" [↻ {angle}°]" if angle else ""
+            self.pages_listbox.insert(tk.END, f"{idx}. {page_item['title']}{suffix}")
 
         count = len(self.pdf_pages)
         if count > 0:
@@ -185,6 +188,34 @@ class QuickScannerWinApp:
                 self.pages_listbox.see(select_idx)
         else:
             self.btn_save_pdf.config(text="Сохранить PDF (0 стр.)", state=tk.DISABLED)
+
+    def rotate_page(self):
+        sel = self.pages_listbox.curselection()
+        if not sel:
+            messagebox.showinfo("Поворот страницы", "Выберите страницу в списке для поворота.")
+            return
+        idx = sel[0]
+        try:
+            reader = PdfReader(io.BytesIO(self.pdf_pages[idx]["pdf_bytes"]))
+            page = reader.pages[0]
+            if hasattr(page, "rotate"):
+                page.rotate(90)
+            else:
+                page.rotateClockwise(90)
+
+            writer = PdfWriter()
+            writer.add_page(page)
+            buf = io.BytesIO()
+            writer.write(buf)
+
+            self.pdf_pages[idx]["pdf_bytes"] = buf.getvalue()
+            new_angle = (self.pdf_pages[idx].get("angle", 0) + 90) % 360
+            self.pdf_pages[idx]["angle"] = new_angle
+
+            self._update_pages_ui(select_idx=idx)
+            self.label.config(text=f"Страница {idx + 1} повёрнута ({new_angle}°)", fg="blue")
+        except Exception as e:
+            messagebox.showerror("Ошибка поворота", f"Не удалось повернуть страницу:\n{e}")
 
     def preview_page(self):
         sel = self.pages_listbox.curselection()
@@ -247,7 +278,8 @@ class QuickScannerWinApp:
                 writer.write(buf)
                 self.pdf_pages.append({
                     "title": f"[{short_name}] стр. {i}",
-                    "pdf_bytes": buf.getvalue()
+                    "pdf_bytes": buf.getvalue(),
+                    "angle": 0
                 })
                 added += 1
 
@@ -255,7 +287,6 @@ class QuickScannerWinApp:
             self.label.config(text=f"Загружено страниц из PDF: {added}", fg="green")
         except Exception as e:
             messagebox.showerror("Ошибка чтения PDF", f"Не удалось загрузить файл:\n{e}")
-
     def _capture_wia(self, dev_id, dpi, is_color, temp_bmp):
         intent = 1 if is_color else 2
         manager = win32com.client.Dispatch("WIA.DeviceManager")
@@ -316,6 +347,7 @@ class QuickScannerWinApp:
                 sm.destroy()
             except Exception:
                 pass
+
     def _capture_image(self):
         selected = self.device_var.get()
         target = self.devices_map.get(selected)
@@ -366,7 +398,7 @@ class QuickScannerWinApp:
             buf = io.BytesIO()
             img.save(buf, "PDF", resolution=dpi)
 
-            self.pdf_pages.append({"title": title, "pdf_bytes": buf.getvalue()})
+            self.pdf_pages.append({"title": title, "pdf_bytes": buf.getvalue(), "angle": 0})
             self._update_pages_ui(select_idx=len(self.pdf_pages) - 1)
             self.label.config(text=f"Добавлено в PDF: {title}", fg="darkorange")
         except Exception as e:
