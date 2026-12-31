@@ -8,7 +8,7 @@ from tkinter import ttk, messagebox
 from PIL import Image
 
 APP_NAME = "Быстрый сканер"
-APP_VERSION = "1.1.0"
+APP_VERSION = "1.3.0"
 COPYRIGHT_OWNER = "© 2026 Овчинников В.Е. Все права защищены."
 
 if len(sys.argv) > 1 and sys.argv[1] in ("--version", "-v"):
@@ -23,29 +23,33 @@ class QuickScannerApp:
     def __init__(self, root):
         self.root = root
         self.root.title(APP_NAME)
-        self.root.geometry("400x360")
+        self.root.geometry("420x495")
         self.root.resizable(False, False)
         self.counter = 1
+        self.page_seq = 1
         self.pdf_pages = []
         self.devices_map = {}
 
         self.root.protocol("WM_DELETE_WINDOW", self.on_close)
 
+        # Статус
         self.label = tk.Label(root, text="Готов к сканированию", font=("Arial", 11, "bold"))
         self.label.pack(pady=8)
 
+        # Блок выбора сканера / драйвера SANE
         dev_frame = tk.LabelFrame(root, text="Сканер / Драйвер (SANE)", padx=8, pady=5)
         dev_frame.pack(fill=tk.X, padx=15, pady=4)
 
         self.device_var = tk.StringVar()
-        self.device_combo = ttk.Combobox(dev_frame, textvariable=self.device_var, state="readonly", width=38)
+        self.device_combo = ttk.Combobox(dev_frame, textvariable=self.device_var, state="readonly", width=41)
         self.device_combo.pack(side=tk.LEFT, padx=(0, 5))
 
         self.btn_refresh = tk.Button(dev_frame, text="↻", width=3, command=self.refresh_devices)
         self.btn_refresh.pack(side=tk.LEFT)
 
+        # Настройки (Режим и DPI)
         settings_frame = tk.Frame(root)
-        settings_frame.pack(pady=6)
+        settings_frame.pack(pady=5)
 
         self.mode_var = tk.StringVar(value="Color")
         tk.Radiobutton(settings_frame, text="Цветной", variable=self.mode_var, value="Color").grid(row=0, column=0, padx=8)
@@ -55,29 +59,46 @@ class QuickScannerApp:
         tk.Radiobutton(settings_frame, text="150 DPI", variable=self.dpi_var, value="150").grid(row=1, column=0, padx=8)
         tk.Radiobutton(settings_frame, text="300 DPI", variable=self.dpi_var, value="300").grid(row=1, column=1, padx=8)
 
+        # Основные кнопки сканирования
         btn_frame = tk.Frame(root)
-        btn_frame.pack(pady=8)
+        btn_frame.pack(pady=6)
 
         self.btn_jpg = tk.Button(
-            btn_frame, text="Скан в JPEG", width=15, height=2,
+            btn_frame, text="Скан в JPEG", width=16, height=2,
             bg="#e1f5fe", command=self.scan_jpg
         )
         self.btn_jpg.grid(row=0, column=0, padx=6)
 
         self.btn_pdf_page = tk.Button(
-            btn_frame, text="+ Страница PDF", width=15, height=2,
+            btn_frame, text="+ Страница PDF", width=16, height=2,
             bg="#fff9c4", command=self.add_pdf_page
         )
         self.btn_pdf_page.grid(row=0, column=1, padx=6)
 
+        # Блок управления порядком страниц PDF
+        pdf_list_frame = tk.LabelFrame(root, text="Порядок страниц в будущем PDF", padx=8, pady=5)
+        pdf_list_frame.pack(fill=tk.X, padx=15, pady=4)
+
+        self.pages_listbox = tk.Listbox(pdf_list_frame, height=5, width=32, selectmode=tk.SINGLE)
+        self.pages_listbox.pack(side=tk.LEFT, fill=tk.BOTH, expand=True, padx=(0, 6))
+
+        order_btn_frame = tk.Frame(pdf_list_frame)
+        order_btn_frame.pack(side=tk.RIGHT, fill=tk.Y)
+
+        tk.Button(order_btn_frame, text="▲ Вверх", width=11, command=self.move_page_up).pack(pady=2)
+        tk.Button(order_btn_frame, text="▼ Вниз", width=11, command=self.move_page_down).pack(pady=2)
+        tk.Button(order_btn_frame, text="✕ Удалить", width=11, fg="red", command=self.remove_page).pack(pady=2)
+
+        # Кнопка сохранения многостраничного PDF
         self.btn_save_pdf = tk.Button(
-            root, text="Сохранить PDF (0 стр.)", width=33,
+            root, text="Сохранить PDF (0 стр.)", width=36,
             bg="#c8e6c9", state=tk.DISABLED, command=self.save_pdf
         )
-        self.btn_save_pdf.pack(pady=4)
+        self.btn_save_pdf.pack(pady=6)
 
+        # Нижняя панель кнопок
         bottom_frame = tk.Frame(root)
-        bottom_frame.pack(pady=5)
+        bottom_frame.pack(pady=4)
 
         tk.Button(bottom_frame, text="Открыть папку со сканами", command=self.open_folder).grid(row=0, column=0, padx=5)
         tk.Button(bottom_frame, text="О программе", command=self.show_about).grid(row=0, column=1, padx=5)
@@ -85,7 +106,6 @@ class QuickScannerApp:
         tk.Label(root, text=COPYRIGHT_OWNER, font=("Arial", 8), fg="gray").pack(side=tk.BOTTOM, pady=4)
 
         self.root.after(100, self.refresh_devices)
-
     def refresh_devices(self):
         self.label.config(text="Поиск сканеров...", fg="blue")
         self.root.update()
@@ -117,12 +137,54 @@ class QuickScannerApp:
             self.device_combo["values"] = ["Ошибка SANE"]
             self.device_combo.current(0)
             self.label.config(text="Ошибка поиска SANE", fg="red")
+
     def show_about(self):
         messagebox.showinfo(
             "О программе",
-            f"{APP_NAME} (quick-scan)\nВерсия: {APP_VERSION}\n\n"
+            f"{APP_NAME} (quick-scan)\nВерсия: {APP_VERSION}\n"
+            f"Поддержка интерфейсов: SANE\n\n"
             f"Правообладатель:\nОвчинников В.Е.\n{COPYRIGHT_OWNER}"
         )
+
+    def _update_pages_ui(self, select_idx=None):
+        self.pages_listbox.delete(0, tk.END)
+        for idx, page_item in enumerate(self.pdf_pages, start=1):
+            self.pages_listbox.insert(tk.END, f"{idx}. {page_item['title']}")
+
+        count = len(self.pdf_pages)
+        if count > 0:
+            self.btn_save_pdf.config(text=f"Сохранить PDF ({count} стр.)", state=tk.NORMAL)
+            if select_idx is not None and 0 <= select_idx < count:
+                self.pages_listbox.selection_set(select_idx)
+                self.pages_listbox.see(select_idx)
+        else:
+            self.btn_save_pdf.config(text="Сохранить PDF (0 стр.)", state=tk.DISABLED)
+
+    def move_page_up(self):
+        sel = self.pages_listbox.curselection()
+        if not sel or sel[0] == 0:
+            return
+        idx = sel[0]
+        self.pdf_pages[idx - 1], self.pdf_pages[idx] = self.pdf_pages[idx], self.pdf_pages[idx - 1]
+        self._update_pages_ui(select_idx=idx - 1)
+
+    def move_page_down(self):
+        sel = self.pages_listbox.curselection()
+        if not sel or sel[0] >= len(self.pdf_pages) - 1:
+            return
+        idx = sel[0]
+        self.pdf_pages[idx + 1], self.pdf_pages[idx] = self.pdf_pages[idx], self.pdf_pages[idx + 1]
+        self._update_pages_ui(select_idx=idx + 1)
+
+    def remove_page(self):
+        sel = self.pages_listbox.curselection()
+        if not sel:
+            return
+        idx = sel[0]
+        del self.pdf_pages[idx]
+        new_idx = min(idx, len(self.pdf_pages) - 1)
+        self._update_pages_ui(select_idx=new_idx)
+        self.label.config(text="Страница удалена из буфера", fg="darkorange")
 
     def _capture_image(self):
         selected = self.device_var.get()
@@ -159,10 +221,13 @@ class QuickScannerApp:
     def add_pdf_page(self):
         try:
             img = self._capture_image()
-            self.pdf_pages.append(img)
-            count = len(self.pdf_pages)
-            self.btn_save_pdf.config(text=f"Сохранить PDF ({count} стр.)", state=tk.NORMAL)
-            self.label.config(text=f"Страница {count} добавлена в буфер", fg="darkorange")
+            mode_label = "Цвет" if self.mode_var.get() == "Color" else "Ч/Б"
+            title = f"Скан #{self.page_seq} ({self.dpi_var.get()} DPI, {mode_label})"
+            self.page_seq += 1
+
+            self.pdf_pages.append({"title": title, "image": img})
+            self._update_pages_ui(select_idx=len(self.pdf_pages) - 1)
+            self.label.config(text=f"Добавлено в PDF: {title}", fg="darkorange")
         except Exception as e:
             self._handle_error(e)
 
@@ -172,14 +237,17 @@ class QuickScannerApp:
         try:
             out_file = os.path.join(SCAN_DIR, f"{self.counter}.pdf")
             dpi = float(self.dpi_var.get())
-            self.pdf_pages[0].save(
+            images = [item["image"] for item in self.pdf_pages]
+
+            images[0].save(
                 out_file, "PDF", resolution=dpi,
-                save_all=True, append_images=self.pdf_pages[1:]
+                save_all=True, append_images=images[1:]
             )
             self.label.config(text=f"PDF сохранен: {self.counter}.pdf", fg="green")
             self.counter += 1
             self.pdf_pages.clear()
-            self.btn_save_pdf.config(text="Сохранить PDF (0 стр.)", state=tk.DISABLED)
+            self.page_seq = 1
+            self._update_pages_ui()
         except Exception as e:
             self._handle_error(e)
 
