@@ -1,4 +1,4 @@
-name: Build Windows 7/10/11 EXE (WIA + TWAIN)
+name: Build Windows EXE (WIA + TWAIN)
 
 on:
   push:
@@ -16,7 +16,7 @@ jobs:
       - name: Получение кода из репозитория
         uses: actions/checkout@v4
 
-           - name: Настройка Python 3.9 x86 (для совместимости с 32-бит TWAIN)
+      - name: Настройка Python 3.9 x86 (для совместимости с 32-бит TWAIN)
         uses: actions/setup-python@v5
         with:
           python-version: '3.9.13'
@@ -26,12 +26,6 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install pillow==10.4.0 pywin32==306 pytwain==2.3.0 pyinstaller==6.10.0
-
-
-      - name: Установка зависимостей и PyInstaller
-        run: |
-          python -m pip install --upgrade pip
-          pip install pillow==10.4.0 pywin32==306 pytwain==1.0.5 pyinstaller==6.10.0
 
       - name: Генерация файла метаданных авторских прав (version_info.txt)
         shell: pwsh
@@ -69,6 +63,7 @@ jobs:
           )
           "@
           Set-Content -Path "version_info.txt" -Value $versionInfo -Encoding UTF8
+
       - name: Сборка автономного EXE-файла
         run: |
           pyinstaller --noconsole --onefile --version-file version_info.txt --name "QuickScan" quick_scan_win.py
