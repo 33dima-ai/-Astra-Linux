@@ -10,7 +10,7 @@ import win32com.client
 try:
     import twain
     HAS_TWAIN = True
-except ImportError:
+except Exception:
     HAS_TWAIN = False
 
 APP_NAME = "Быстрый сканер"
@@ -37,11 +37,9 @@ class QuickScannerWinApp:
 
         self.root.protocol("WM_DELETE_WINDOW", self.on_close)
 
-        # Статус
         self.label = tk.Label(root, text="Готов к сканированию", font=("Arial", 11, "bold"))
         self.label.pack(pady=8)
 
-        # Блок выбора сканера / драйвера (WIA / TWAIN)
         dev_frame = tk.LabelFrame(root, text="Сканер / Драйвер (WIA и TWAIN)", padx=8, pady=5)
         dev_frame.pack(fill=tk.X, padx=15, pady=4)
 
@@ -52,7 +50,6 @@ class QuickScannerWinApp:
         self.btn_refresh = tk.Button(dev_frame, text="↻", width=3, command=self.refresh_devices)
         self.btn_refresh.pack(side=tk.LEFT)
 
-        # Настройки (Режим и DPI)
         settings_frame = tk.Frame(root)
         settings_frame.pack(pady=6)
 
@@ -64,7 +61,6 @@ class QuickScannerWinApp:
         tk.Radiobutton(settings_frame, text="150 DPI", variable=self.dpi_var, value="150").grid(row=1, column=0, padx=8)
         tk.Radiobutton(settings_frame, text="300 DPI", variable=self.dpi_var, value="300").grid(row=1, column=1, padx=8)
 
-        # Основные кнопки сканирования
         btn_frame = tk.Frame(root)
         btn_frame.pack(pady=8)
 
@@ -80,14 +76,12 @@ class QuickScannerWinApp:
         )
         self.btn_pdf_page.grid(row=0, column=1, padx=6)
 
-        # Кнопка сохранения многостраничного PDF
         self.btn_save_pdf = tk.Button(
             root, text="Сохранить PDF (0 стр.)", width=33,
             bg="#c8e6c9", state=tk.DISABLED, command=self.save_pdf
         )
         self.btn_save_pdf.pack(pady=4)
 
-        # Нижняя панель кнопок
         bottom_frame = tk.Frame(root)
         bottom_frame.pack(pady=5)
 
@@ -102,7 +96,6 @@ class QuickScannerWinApp:
         self.root.update()
         self.devices_map.clear()
 
-        # 1. Поиск WIA-драйверов
         try:
             manager = win32com.client.Dispatch("WIA.DeviceManager")
             for info in manager.DeviceInfos:
@@ -116,7 +109,6 @@ class QuickScannerWinApp:
         except Exception:
             pass
 
-        # 2. Поиск TWAIN-драйверов
         if HAS_TWAIN:
             sm = None
             try:
