@@ -1,4 +1,4 @@
-name: Build Windows 7/10/11 EXE
+name: Build Windows 7/10/11 EXE (WIA + TWAIN)
 
 on:
   push:
@@ -16,16 +16,16 @@ jobs:
       - name: Получение кода из репозитория
         uses: actions/checkout@v4
 
-      - name: Настройка Python 3.8 (для совместимости с Windows 7)
+      - name: Настройка Python 3.8 x86 (для совместимости с Windows 7 и 32-бит TWAIN)
         uses: actions/setup-python@v5
         with:
           python-version: '3.8.10'
-          architecture: 'x64'
+          architecture: 'x86'
 
       - name: Установка зависимостей и PyInstaller
         run: |
           python -m pip install --upgrade pip
-          pip install pillow==10.4.0 pywin32==306 pyinstaller==6.10.0
+          pip install pillow==10.4.0 pywin32==306 pytwain==2.1.0 pyinstaller==6.10.0
 
       - name: Генерация файла метаданных авторских прав (version_info.txt)
         shell: pwsh
@@ -33,8 +33,8 @@ jobs:
           $versionInfo = @"
           VSVersionInfo(
             ffi=FixedFileInfo(
-              filevers=(1, 0, 0, 0),
-              prodvers=(1, 0, 0, 0),
+              filevers=(1, 2, 0, 0),
+              prodvers=(1, 2, 0, 0),
               mask=0x3f,
               flags=0x0,
               OS=0x40004,
@@ -49,12 +49,12 @@ jobs:
                   [
                     StringStruct('CompanyName', 'Овчинников В.Е.'),
                     StringStruct('FileDescription', 'Быстрый сканер (quick-scan)'),
-                    StringStruct('FileVersion', '1.0.0.0'),
+                    StringStruct('FileVersion', '1.2.0.0'),
                     StringStruct('InternalName', 'QuickScan'),
                     StringStruct('LegalCopyright', '© 2026 Овчинников В.Е. Все права защищены.'),
                     StringStruct('OriginalFilename', 'QuickScan.exe'),
                     StringStruct('ProductName', 'Быстрый сканер'),
-                    StringStruct('ProductVersion', '1.0.0')
+                    StringStruct('ProductVersion', '1.2.0')
                   ]
                 )
               ]),
@@ -63,7 +63,6 @@ jobs:
           )
           "@
           Set-Content -Path "version_info.txt" -Value $versionInfo -Encoding UTF8
-
       - name: Сборка автономного EXE-файла
         run: |
           pyinstaller --noconsole --onefile --version-file version_info.txt --name "QuickScan" quick_scan_win.py
