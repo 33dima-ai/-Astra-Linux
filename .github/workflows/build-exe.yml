@@ -22,10 +22,11 @@ jobs:
           python-version: '3.9.13'
           architecture: 'x86'
 
-      - name: Установка зависимостей и PyInstaller
+           - name: Установка зависимостей и PyInstaller
         run: |
           python -m pip install --upgrade pip
-          pip install pillow==10.4.0 pywin32==306 pytwain==2.3.0 pyinstaller==6.10.0
+          pip install pillow==10.4.0 pywin32==306 pytwain==2.3.0 pypdf==4.3.1 pyinstaller==6.10.0
+
 
       - name: Генерация файла метаданных авторских прав (version_info.txt)
         shell: pwsh
