@@ -20,7 +20,7 @@ except Exception:
     HAS_TWAIN = False
 
 APP_NAME = "Быстрый сканер"
-APP_VERSION = "1.4.0"
+APP_VERSION = "1.5.0"
 COPYRIGHT_OWNER = "© 2026 Овчинников В.Е. Все права защищены."
 
 if len(sys.argv) > 1 and sys.argv[1] in ("--version", "-v"):
@@ -35,11 +35,10 @@ class QuickScannerWinApp:
     def __init__(self, root):
         self.root = root
         self.root.title(APP_NAME)
-        self.root.geometry("430x530")
+        self.root.geometry("435x545")
         self.root.resizable(False, False)
         self.counter = 1
         self.page_seq = 1
-        # Каждый элемент: {"title": str, "pdf_bytes": bytes}
         self.pdf_pages = []
         self.devices_map = {}
 
@@ -52,7 +51,7 @@ class QuickScannerWinApp:
         dev_frame.pack(fill=tk.X, padx=15, pady=4)
 
         self.device_var = tk.StringVar()
-        self.device_combo = ttk.Combobox(dev_frame, textvariable=self.device_var, state="readonly", width=42)
+        self.device_combo = ttk.Combobox(dev_frame, textvariable=self.device_var, state="readonly", width=43)
         self.device_combo.pack(side=tk.LEFT, padx=(0, 5))
 
         self.btn_refresh = tk.Button(dev_frame, text="↻", width=3, command=self.refresh_devices)
@@ -84,28 +83,29 @@ class QuickScannerWinApp:
         )
         self.btn_pdf_page.grid(row=0, column=1, padx=6)
 
-        # Кнопка загрузки готового PDF файла
         self.btn_load_pdf = tk.Button(
-            root, text="📂 + Загрузить страницы из PDF-файла", width=38,
+            root, text="📂 + Загрузить страницы из PDF-файла", width=39,
             bg="#ede7f6", command=self.load_pdf_file
         )
         self.btn_load_pdf.pack(pady=4)
 
-        pdf_list_frame = tk.LabelFrame(root, text="Порядок страниц в будущем PDF", padx=8, pady=5)
+        pdf_list_frame = tk.LabelFrame(root, text="Порядок страниц (двойной клик — просмотр)", padx=8, pady=5)
         pdf_list_frame.pack(fill=tk.X, padx=15, pady=4)
 
         self.pages_listbox = tk.Listbox(pdf_list_frame, height=6, width=34, selectmode=tk.SINGLE)
         self.pages_listbox.pack(side=tk.LEFT, fill=tk.BOTH, expand=True, padx=(0, 6))
+        self.pages_listbox.bind("<Double-Button-1>", lambda e: self.preview_page())
 
         order_btn_frame = tk.Frame(pdf_list_frame)
         order_btn_frame.pack(side=tk.RIGHT, fill=tk.Y)
 
-        tk.Button(order_btn_frame, text="▲ Вверх", width=11, command=self.move_page_up).pack(pady=2)
-        tk.Button(order_btn_frame, text="▼ Вниз", width=11, command=self.move_page_down).pack(pady=2)
-        tk.Button(order_btn_frame, text="✕ Удалить", width=11, fg="red", command=self.remove_page).pack(pady=2)
+        tk.Button(order_btn_frame, text="👁 Просмотр", width=11, command=self.preview_page).pack(pady=1)
+        tk.Button(order_btn_frame, text="▲ Вверх", width=11, command=self.move_page_up).pack(pady=1)
+        tk.Button(order_btn_frame, text="▼ Вниз", width=11, command=self.move_page_down).pack(pady=1)
+        tk.Button(order_btn_frame, text="✕ Удалить", width=11, fg="red", command=self.remove_page).pack(pady=1)
 
         self.btn_save_pdf = tk.Button(
-            root, text="Сохранить PDF (0 стр.)", width=38,
+            root, text="Сохранить PDF (0 стр.)", width=39,
             bg="#c8e6c9", state=tk.DISABLED, command=self.save_pdf
         )
         self.btn_save_pdf.pack(pady=6)
@@ -185,6 +185,20 @@ class QuickScannerWinApp:
                 self.pages_listbox.see(select_idx)
         else:
             self.btn_save_pdf.config(text="Сохранить PDF (0 стр.)", state=tk.DISABLED)
+
+    def preview_page(self):
+        sel = self.pages_listbox.curselection()
+        if not sel:
+            messagebox.showinfo("Предпросмотр", "Выберите страницу в списке для просмотра.")
+            return
+        idx = sel[0]
+        try:
+            preview_path = os.path.join(SCAN_DIR, "preview_page.pdf")
+            with open(preview_path, "wb") as f:
+                f.write(self.pdf_pages[idx]["pdf_bytes"])
+            os.startfile(preview_path)
+        except Exception as e:
+            messagebox.showerror("Ошибка предпросмотра", f"Не удалось открыть страницу:\n{e}")
 
     def move_page_up(self):
         sel = self.pages_listbox.curselection()
