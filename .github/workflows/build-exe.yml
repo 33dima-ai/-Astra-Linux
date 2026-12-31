@@ -25,7 +25,7 @@ jobs:
       - name: Установка зависимостей и PyInstaller
         run: |
           python -m pip install --upgrade pip
-          pip install pillow==10.4.0 pywin32==306 pytwain==2.1.0 pyinstaller==6.10.0
+          pip install pillow==10.4.0 pywin32==306 pytwain==1.0.5 pyinstaller==6.10.0
 
       - name: Генерация файла метаданных авторских прав (version_info.txt)
         shell: pwsh
