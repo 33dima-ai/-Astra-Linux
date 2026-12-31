@@ -16,7 +16,7 @@ jobs:
       - name: Получение кода из репозитория
         uses: actions/checkout@v4
 
-      - name: Настройка Python 3.9 x86 (для совместимости с 32-бит TWAIN)
+      - name: Настройка Python 3.9 x86
         uses: actions/setup-python@v5
         with:
           python-version: '3.9.13'
@@ -27,7 +27,7 @@ jobs:
           python -m pip install --upgrade pip
           pip install pillow==10.4.0 pywin32==306 pytwain==2.3.0 pypdf==4.3.1 pyinstaller==6.10.0
 
-      - name: Генерация файла метаданных авторских прав (version_info.txt)
+      - name: Генерация файла метаданных авторских прав
         shell: pwsh
         run: |
           $versionInfo = @"
@@ -63,7 +63,6 @@ jobs:
           )
           "@
           Set-Content -Path "version_info.txt" -Value $versionInfo -Encoding UTF8
-
       - name: Сборка автономного EXE-файла
         run: |
           pyinstaller --noconsole --onefile --version-file version_info.txt --name "QuickScan" quick_scan_win.py
@@ -74,7 +73,7 @@ jobs:
           name: quick-scan-windows-exe
           path: dist/QuickScan.exe
 
-      - name: Публикация в GitHub Releases (при создании тега v*)
+      - name: Публикация в GitHub Releases
         if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v3
         with:
