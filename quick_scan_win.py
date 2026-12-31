@@ -1,11 +1,17 @@
+import io
 import os
 import sys
 import glob
 import subprocess
 import tkinter as tk
-from tkinter import ttk, messagebox
+from tkinter import ttk, messagebox, filedialog
 from PIL import Image
 import win32com.client
+
+try:
+    from pypdf import PdfReader, PdfWriter
+except ImportError:
+    from PyPDF2 import PdfReader, PdfWriter
 
 try:
     import twain
@@ -14,7 +20,7 @@ except Exception:
     HAS_TWAIN = False
 
 APP_NAME = "Быстрый сканер"
-APP_VERSION = "1.3.0"
+APP_VERSION = "1.4.0"
 COPYRIGHT_OWNER = "© 2026 Овчинников В.Е. Все права защищены."
 
 if len(sys.argv) > 1 and sys.argv[1] in ("--version", "-v"):
@@ -29,32 +35,29 @@ class QuickScannerWinApp:
     def __init__(self, root):
         self.root = root
         self.root.title(APP_NAME)
-        self.root.geometry("420x495")
+        self.root.geometry("430x530")
         self.root.resizable(False, False)
         self.counter = 1
         self.page_seq = 1
-        # Список словарей: [{"title": "Страница 1 (300 DPI, Цвет)", "image": PIL.Image}]
+        # Каждый элемент: {"title": str, "pdf_bytes": bytes}
         self.pdf_pages = []
         self.devices_map = {}
 
         self.root.protocol("WM_DELETE_WINDOW", self.on_close)
 
-        # Статус
         self.label = tk.Label(root, text="Готов к сканированию", font=("Arial", 11, "bold"))
         self.label.pack(pady=8)
 
-        # Блок выбора сканера / драйвера
         dev_frame = tk.LabelFrame(root, text="Сканер / Драйвер (WIA и TWAIN)", padx=8, pady=5)
         dev_frame.pack(fill=tk.X, padx=15, pady=4)
 
         self.device_var = tk.StringVar()
-        self.device_combo = ttk.Combobox(dev_frame, textvariable=self.device_var, state="readonly", width=41)
+        self.device_combo = ttk.Combobox(dev_frame, textvariable=self.device_var, state="readonly", width=42)
         self.device_combo.pack(side=tk.LEFT, padx=(0, 5))
 
         self.btn_refresh = tk.Button(dev_frame, text="↻", width=3, command=self.refresh_devices)
         self.btn_refresh.pack(side=tk.LEFT)
 
-        # Настройки (Режим и DPI)
         settings_frame = tk.Frame(root)
         settings_frame.pack(pady=5)
 
@@ -66,7 +69,6 @@ class QuickScannerWinApp:
         tk.Radiobutton(settings_frame, text="150 DPI", variable=self.dpi_var, value="150").grid(row=1, column=0, padx=8)
         tk.Radiobutton(settings_frame, text="300 DPI", variable=self.dpi_var, value="300").grid(row=1, column=1, padx=8)
 
-        # Основные кнопки сканирования
         btn_frame = tk.Frame(root)
         btn_frame.pack(pady=6)
 
@@ -82,11 +84,17 @@ class QuickScannerWinApp:
         )
         self.btn_pdf_page.grid(row=0, column=1, padx=6)
 
-        # Блок управления порядком страниц PDF
+        # Кнопка загрузки готового PDF файла
+        self.btn_load_pdf = tk.Button(
+            root, text="📂 + Загрузить страницы из PDF-файла", width=38,
+            bg="#ede7f6", command=self.load_pdf_file
+        )
+        self.btn_load_pdf.pack(pady=4)
+
         pdf_list_frame = tk.LabelFrame(root, text="Порядок страниц в будущем PDF", padx=8, pady=5)
         pdf_list_frame.pack(fill=tk.X, padx=15, pady=4)
 
-        self.pages_listbox = tk.Listbox(pdf_list_frame, height=5, width=32, selectmode=tk.SINGLE)
+        self.pages_listbox = tk.Listbox(pdf_list_frame, height=6, width=34, selectmode=tk.SINGLE)
         self.pages_listbox.pack(side=tk.LEFT, fill=tk.BOTH, expand=True, padx=(0, 6))
 
         order_btn_frame = tk.Frame(pdf_list_frame)
@@ -96,14 +104,12 @@ class QuickScannerWinApp:
         tk.Button(order_btn_frame, text="▼ Вниз", width=11, command=self.move_page_down).pack(pady=2)
         tk.Button(order_btn_frame, text="✕ Удалить", width=11, fg="red", command=self.remove_page).pack(pady=2)
 
-        # Кнопка сохранения многостраничного PDF
         self.btn_save_pdf = tk.Button(
-            root, text="Сохранить PDF (0 стр.)", width=36,
+            root, text="Сохранить PDF (0 стр.)", width=38,
             bg="#c8e6c9", state=tk.DISABLED, command=self.save_pdf
         )
         self.btn_save_pdf.pack(pady=6)
 
-        # Нижняя панель кнопок
         bottom_frame = tk.Frame(root)
         bottom_frame.pack(pady=4)
 
@@ -113,7 +119,6 @@ class QuickScannerWinApp:
         tk.Label(root, text=COPYRIGHT_OWNER, font=("Arial", 8), fg="gray").pack(side=tk.BOTTOM, pady=4)
 
         self.root.after(100, self.refresh_devices)
-
     def refresh_devices(self):
         self.label.config(text="Поиск драйверов WIA и TWAIN...", fg="blue")
         self.root.update()
@@ -163,7 +168,7 @@ class QuickScannerWinApp:
         messagebox.showinfo(
             "О программе",
             f"{APP_NAME} (quick-scan)\nВерсия: {APP_VERSION}\n"
-            f"Поддержка интерфейсов: WIA, TWAIN\n\n"
+            f"Поддержка интерфейсов: WIA, TWAIN, PDF\n\n"
             f"Правообладатель:\nОвчинников В.Е.\n{COPYRIGHT_OWNER}"
         )
 
@@ -206,6 +211,36 @@ class QuickScannerWinApp:
         new_idx = min(idx, len(self.pdf_pages) - 1)
         self._update_pages_ui(select_idx=new_idx)
         self.label.config(text="Страница удалена из буфера", fg="darkorange")
+
+    def load_pdf_file(self):
+        file_path = filedialog.askopenfilename(
+            title="Выберите PDF-файл для загрузки страниц",
+            filetypes=[("PDF документы", "*.pdf"), ("Все файлы", "*.*")]
+        )
+        if not file_path:
+            return
+        try:
+            reader = PdfReader(file_path)
+            short_name = os.path.basename(file_path)
+            if len(short_name) > 18:
+                short_name = short_name[:15] + "..."
+
+            added = 0
+            for i, page in enumerate(reader.pages, start=1):
+                writer = PdfWriter()
+                writer.add_page(page)
+                buf = io.BytesIO()
+                writer.write(buf)
+                self.pdf_pages.append({
+                    "title": f"[{short_name}] стр. {i}",
+                    "pdf_bytes": buf.getvalue()
+                })
+                added += 1
+
+            self._update_pages_ui(select_idx=len(self.pdf_pages) - 1)
+            self.label.config(text=f"Загружено страниц из PDF: {added}", fg="green")
+        except Exception as e:
+            messagebox.showerror("Ошибка чтения PDF", f"Не удалось загрузить файл:\n{e}")
 
     def _capture_wia(self, dev_id, dpi, is_color, temp_bmp):
         intent = 1 if is_color else 2
@@ -267,7 +302,6 @@ class QuickScannerWinApp:
                 sm.destroy()
             except Exception:
                 pass
-
     def _capture_image(self):
         selected = self.device_var.get()
         target = self.devices_map.get(selected)
@@ -310,11 +344,15 @@ class QuickScannerWinApp:
     def add_pdf_page(self):
         try:
             img = self._capture_image()
+            dpi = float(self.dpi_var.get())
             mode_label = "Цвет" if self.mode_var.get() == "Color" else "Ч/Б"
             title = f"Скан #{self.page_seq} ({self.dpi_var.get()} DPI, {mode_label})"
             self.page_seq += 1
 
-            self.pdf_pages.append({"title": title, "image": img})
+            buf = io.BytesIO()
+            img.save(buf, "PDF", resolution=dpi)
+
+            self.pdf_pages.append({"title": title, "pdf_bytes": buf.getvalue()})
             self._update_pages_ui(select_idx=len(self.pdf_pages) - 1)
             self.label.config(text=f"Добавлено в PDF: {title}", fg="darkorange")
         except Exception as e:
@@ -325,13 +363,14 @@ class QuickScannerWinApp:
             return
         try:
             out_file = os.path.join(SCAN_DIR, f"{self.counter}.pdf")
-            dpi = float(self.dpi_var.get())
-            images = [item["image"] for item in self.pdf_pages]
+            writer = PdfWriter()
+            for item in self.pdf_pages:
+                reader = PdfReader(io.BytesIO(item["pdf_bytes"]))
+                writer.add_page(reader.pages[0])
 
-            images[0].save(
-                out_file, "PDF", resolution=dpi,
-                save_all=True, append_images=images[1:]
-            )
+            with open(out_file, "wb") as f:
+                writer.write(f)
+
             self.label.config(text=f"PDF сохранен: {self.counter}.pdf", fg="green")
             self.counter += 1
             self.pdf_pages.clear()
@@ -342,7 +381,7 @@ class QuickScannerWinApp:
 
     def _handle_error(self, e):
         self.label.config(text="Ошибка!", fg="red")
-        messagebox.showerror("Ошибка сканера", f"Не удалось выполнить сканирование:\n{e}")
+        messagebox.showerror("Ошибка сканера", f"Не удалось выполнить операцию:\n{e}")
 
     def open_folder(self):
         subprocess.Popen(["explorer", SCAN_DIR])
@@ -360,4 +399,3 @@ if __name__ == "__main__":
     root = tk.Tk()
     app = QuickScannerWinApp(root)
     root.mainloop()
-
