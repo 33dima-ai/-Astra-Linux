@@ -14,7 +14,7 @@ except ImportError:
     from PyPDF2 import PdfReader, PdfWriter
 
 APP_NAME = "Быстрый сканер"
-APP_VERSION = "1.4.0"
+APP_VERSION = "1.5.0"
 COPYRIGHT_OWNER = "© 2026 Овчинников В.Е. Все права защищены."
 
 if len(sys.argv) > 1 and sys.argv[1] in ("--version", "-v"):
@@ -29,7 +29,7 @@ class QuickScannerApp:
     def __init__(self, root):
         self.root = root
         self.root.title(APP_NAME)
-        self.root.geometry("430x530")
+        self.root.geometry("435x545")
         self.root.resizable(False, False)
         self.counter = 1
         self.page_seq = 1
@@ -45,7 +45,7 @@ class QuickScannerApp:
         dev_frame.pack(fill=tk.X, padx=15, pady=4)
 
         self.device_var = tk.StringVar()
-        self.device_combo = ttk.Combobox(dev_frame, textvariable=self.device_var, state="readonly", width=42)
+        self.device_combo = ttk.Combobox(dev_frame, textvariable=self.device_var, state="readonly", width=43)
         self.device_combo.pack(side=tk.LEFT, padx=(0, 5))
 
         self.btn_refresh = tk.Button(dev_frame, text="↻", width=3, command=self.refresh_devices)
@@ -78,26 +78,28 @@ class QuickScannerApp:
         self.btn_pdf_page.grid(row=0, column=1, padx=6)
 
         self.btn_load_pdf = tk.Button(
-            root, text="📂 + Загрузить страницы из PDF-файла", width=38,
+            root, text="📂 + Загрузить страницы из PDF-файла", width=39,
             bg="#ede7f6", command=self.load_pdf_file
         )
         self.btn_load_pdf.pack(pady=4)
 
-        pdf_list_frame = tk.LabelFrame(root, text="Порядок страниц в будущем PDF", padx=8, pady=5)
+        pdf_list_frame = tk.LabelFrame(root, text="Порядок страниц (двойной клик — просмотр)", padx=8, pady=5)
         pdf_list_frame.pack(fill=tk.X, padx=15, pady=4)
 
         self.pages_listbox = tk.Listbox(pdf_list_frame, height=6, width=34, selectmode=tk.SINGLE)
         self.pages_listbox.pack(side=tk.LEFT, fill=tk.BOTH, expand=True, padx=(0, 6))
+        self.pages_listbox.bind("<Double-Button-1>", lambda e: self.preview_page())
 
         order_btn_frame = tk.Frame(pdf_list_frame)
         order_btn_frame.pack(side=tk.RIGHT, fill=tk.Y)
 
-        tk.Button(order_btn_frame, text="▲ Вверх", width=11, command=self.move_page_up).pack(pady=2)
-        tk.Button(order_btn_frame, text="▼ Вниз", width=11, command=self.move_page_down).pack(pady=2)
-        tk.Button(order_btn_frame, text="✕ Удалить", width=11, fg="red", command=self.remove_page).pack(pady=2)
+        tk.Button(order_btn_frame, text="👁 Просмотр", width=11, command=self.preview_page).pack(pady=1)
+        tk.Button(order_btn_frame, text="▲ Вверх", width=11, command=self.move_page_up).pack(pady=1)
+        tk.Button(order_btn_frame, text="▼ Вниз", width=11, command=self.move_page_down).pack(pady=1)
+        tk.Button(order_btn_frame, text="✕ Удалить", width=11, fg="red", command=self.remove_page).pack(pady=1)
 
         self.btn_save_pdf = tk.Button(
-            root, text="Сохранить PDF (0 стр.)", width=38,
+            root, text="Сохранить PDF (0 стр.)", width=39,
             bg="#c8e6c9", state=tk.DISABLED, command=self.save_pdf
         )
         self.btn_save_pdf.pack(pady=6)
@@ -111,78 +113,218 @@ class QuickScannerApp:
         tk.Label(root, text=COPYRIGHT_OWNER, font=("Arial", 8), fg="gray").pack(side=tk.BOTTOM, pady=4)
 
         self.root.after(100, self.refresh_devices)
-name: Build DEB for Astra Linux
+    def refresh_devices(self):
+        self.label.config(text="Поиск сканеров...", fg="blue")
+        self.root.update()
+        self.devices_map.clear()
 
-on:
-  push:
-    branches: [ main, master ]
-    tags: [ 'v*' ]
-  workflow_dispatch:
+        try:
+            res = subprocess.run(["scanimage", "-L"], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+            pattern = re.compile(r"device `([^']+)' is a (.+)")
+            for line in res.stdout.splitlines():
+                match = pattern.search(line)
+                if match:
+                    dev_id, dev_desc = match.group(1), match.group(2)
+                    backend = dev_id.split(":")[0]
+                    display_name = f"[{backend}] {dev_desc}"
+                    if display_name in self.devices_map:
+                        display_name = f"{display_name} ({dev_id})"
+                    self.devices_map[display_name] = dev_id
 
-permissions:
-  contents: write
+            if self.devices_map:
+                items = list(self.devices_map.keys())
+                self.device_combo["values"] = items
+                self.device_combo.current(0)
+                self.label.config(text=f"Найдено устройств: {len(items)}", fg="green")
+            else:
+                self.device_combo["values"] = ["Сканеры не найдены"]
+                self.device_combo.current(0)
+                self.label.config(text="Сканеры не обнаружены", fg="red")
+        except Exception:
+            self.device_combo["values"] = ["Ошибка SANE"]
+            self.device_combo.current(0)
+            self.label.config(text="Ошибка поиска SANE", fg="red")
 
-jobs:
-  build-deb:
-    runs-on: ubuntu-latest
-    steps:
-      - name: Получение кода из репозитория
-        uses: actions/checkout@v4
+    def show_about(self):
+        messagebox.showinfo(
+            "О программе",
+            f"{APP_NAME} (quick-scan)\nВерсия: {APP_VERSION}\n"
+            f"Поддержка интерфейсов: SANE, PDF\n\n"
+            f"Правообладатель:\nОвчинников В.Е.\n{COPYRIGHT_OWNER}"
+        )
 
-      - name: Сборка .deb-пакета для Astra Linux
-        run: |
-          VERSION="1.4.0"
-          PKG_DIR="quick-scan_${VERSION}_all"
+    def _update_pages_ui(self, select_idx=None):
+        self.pages_listbox.delete(0, tk.END)
+        for idx, page_item in enumerate(self.pdf_pages, start=1):
+            self.pages_listbox.insert(tk.END, f"{idx}. {page_item['title']}")
 
-          mkdir -p "${PKG_DIR}/DEBIAN"
-          mkdir -p "${PKG_DIR}/usr/bin"
-          mkdir -p "${PKG_DIR}/usr/share/applications"
+        count = len(self.pdf_pages)
+        if count > 0:
+            self.btn_save_pdf.config(text=f"Сохранить PDF ({count} стр.)", state=tk.NORMAL)
+            if select_idx is not None and 0 <= select_idx < count:
+                self.pages_listbox.selection_set(select_idx)
+                self.pages_listbox.see(select_idx)
+        else:
+            self.btn_save_pdf.config(text="Сохранить PDF (0 стр.)", state=tk.DISABLED)
 
-          # Формируем исполняемый файл
-          echo "#!/usr/bin/env python3" > "${PKG_DIR}/usr/bin/quick-scan"
-          cat quick_scan.py >> "${PKG_DIR}/usr/bin/quick-scan"
-          chmod 755 "${PKG_DIR}/usr/bin/quick-scan"
+    def preview_page(self):
+        sel = self.pages_listbox.curselection()
+        if not sel:
+            messagebox.showinfo("Предпросмотр", "Выберите страницу в списке для просмотра.")
+            return
+        idx = sel[0]
+        try:
+            preview_path = os.path.join(SCAN_DIR, "preview_page.pdf")
+            with open(preview_path, "wb") as f:
+                f.write(self.pdf_pages[idx]["pdf_bytes"])
+            subprocess.Popen(["xdg-open", preview_path])
+        except Exception as e:
+            messagebox.showerror("Ошибка предпросмотра", f"Не удалось открыть страницу:\n{e}")
 
-          # Создаем ярлык для рабочего стола Fly в Astra Linux
-          cat << 'EOF' > "${PKG_DIR}/usr/share/applications/quick-scan.desktop"
-          [Desktop Entry]
-          Name=Быстрый сканер
-          Name[ru]=Быстрый сканер
-          Comment=Сканирование в PDF и JPEG с автоочисткой
-          Exec=/usr/bin/quick-scan
-          Icon=scanner
-          Terminal=false
-          Type=Application
-          Categories=Graphics;Scanning;
-          EOF
+    def move_page_up(self):
+        sel = self.pages_listbox.curselection()
+        if not sel or sel[0] == 0:
+            return
+        idx = sel[0]
+        self.pdf_pages[idx - 1], self.pdf_pages[idx] = self.pdf_pages[idx], self.pdf_pages[idx - 1]
+        self._update_pages_ui(select_idx=idx - 1)
 
-          # Генерируем манифест DEBIAN/control (совместимо с Astra Linux 1.7 и 1.8)
-          cat << 'EOF' > "${PKG_DIR}/DEBIAN/control"
-          Package: quick-scan
-          Version: 1.4.0
-          Section: graphics
-          Priority: optional
-          Architecture: all
-          Depends: python3 (>= 3.7), python3-tk, python3-pil, python3-pypdf | python3-pypdf2, sane-utils, xdg-utils
-          Maintainer: Ovchinnikov V.E. <email@example.com>
-          Description: Утилита для быстрого сканирования с автоочисткой
-           Программа для быстрого сканирования документов в JPEG и многостраничный PDF
-           с поддержкой загрузки PDF, сортировки страниц и удалением всех временных
-           сканов при закрытии окна приложения.
-          EOF
-          echo "" >> "${PKG_DIR}/DEBIAN/control"
+    def move_page_down(self):
+        sel = self.pages_listbox.curselection()
+        if not sel or sel[0] >= len(self.pdf_pages) - 1:
+            return
+        idx = sel[0]
+        self.pdf_pages[idx + 1], self.pdf_pages[idx] = self.pdf_pages[idx], self.pdf_pages[idx + 1]
+        self._update_pages_ui(select_idx=idx + 1)
 
-          # Собираем .deb с классическим сжатием xz (совместимо со старым dpkg в Astra 1.7)
-          dpkg-deb -Zxz --build --root-owner-group "${PKG_DIR}"
+    def remove_page(self):
+        sel = self.pages_listbox.curselection()
+        if not sel:
+            return
+        idx = sel[0]
+        del self.pdf_pages[idx]
+        new_idx = min(idx, len(self.pdf_pages) - 1)
+        self._update_pages_ui(select_idx=new_idx)
+        self.label.config(text="Страница удалена из буфера", fg="darkorange")
 
-      - name: Загрузка .deb в артефакты сборки
-        uses: actions/upload-artifact@v4
-        with:
-          name: quick-scan-astra-deb
-          path: "*.deb"
+    def load_pdf_file(self):
+        file_path = filedialog.askopenfilename(
+            title="Выберите PDF-файл для загрузки страниц",
+            filetypes=[("PDF документы", "*.pdf"), ("Все файлы", "*.*")]
+        )
+        if not file_path:
+            return
+        try:
+            reader = PdfReader(file_path)
+            short_name = os.path.basename(file_path)
+            if len(short_name) > 18:
+                short_name = short_name[:15] + "..."
 
-      - name: Публикация в GitHub Releases
-        if: startsWith(github.ref, 'refs/tags/')
-        uses: softprops/action-gh-release@v3
-        with:
-          files: "*.deb"
+            added = 0
+            for i, page in enumerate(reader.pages, start=1):
+                writer = PdfWriter()
+                writer.add_page(page)
+                buf = io.BytesIO()
+                writer.write(buf)
+                self.pdf_pages.append({
+                    "title": f"[{short_name}] стр. {i}",
+                    "pdf_bytes": buf.getvalue()
+                })
+                added += 1
+
+            self._update_pages_ui(select_idx=len(self.pdf_pages) - 1)
+            self.label.config(text=f"Загружено страниц из PDF: {added}", fg="green")
+        except Exception as e:
+            messagebox.showerror("Ошибка чтения PDF", f"Не удалось загрузить файл:\n{e}")
+
+    def _capture_image(self):
+        selected = self.device_var.get()
+        dev_id = self.devices_map.get(selected)
+        if not dev_id:
+            raise RuntimeError("Не выбран рабочий сканер. Нажмите «↻» для поиска.")
+
+        self.label.config(text="Идет сканирование...", fg="blue")
+        self.root.update()
+
+        temp_pnm = os.path.join(SCAN_DIR, "temp_raw.pnm")
+        dpi = self.dpi_var.get()
+        mode = self.mode_var.get()
+
+        cmd = ["scanimage", "-d", dev_id, "--format=pnm", f"--resolution={dpi}", f"--mode={mode}"]
+        with open(temp_pnm, "wb") as f:
+            subprocess.run(cmd, stdout=f, stderr=subprocess.PIPE, check=True)
+
+        img = Image.open(temp_pnm).convert("RGB")
+        if os.path.exists(temp_pnm):
+            os.remove(temp_pnm)
+        return img
+
+    def scan_jpg(self):
+        try:
+            img = self._capture_image()
+            out_file = os.path.join(SCAN_DIR, f"{self.counter}.jpg")
+            img.save(out_file, "JPEG", quality=90)
+            self.label.config(text=f"Сохранено: {self.counter}.jpg", fg="green")
+            self.counter += 1
+        except Exception as e:
+            self._handle_error(e)
+
+    def add_pdf_page(self):
+        try:
+            img = self._capture_image()
+            dpi = float(self.dpi_var.get())
+            mode_label = "Цвет" if self.mode_var.get() == "Color" else "Ч/Б"
+            title = f"Скан #{self.page_seq} ({self.dpi_var.get()} DPI, {mode_label})"
+            self.page_seq += 1
+
+            buf = io.BytesIO()
+            img.save(buf, "PDF", resolution=dpi)
+
+            self.pdf_pages.append({"title": title, "pdf_bytes": buf.getvalue()})
+            self._update_pages_ui(select_idx=len(self.pdf_pages) - 1)
+            self.label.config(text=f"Добавлено в PDF: {title}", fg="darkorange")
+        except Exception as e:
+            self._handle_error(e)
+
+    def save_pdf(self):
+        if not self.pdf_pages:
+            return
+        try:
+            out_file = os.path.join(SCAN_DIR, f"{self.counter}.pdf")
+            writer = PdfWriter()
+            for item in self.pdf_pages:
+                reader = PdfReader(io.BytesIO(item["pdf_bytes"]))
+                writer.add_page(reader.pages[0])
+
+            with open(out_file, "wb") as f:
+                writer.write(f)
+
+            self.label.config(text=f"PDF сохранен: {self.counter}.pdf", fg="green")
+            self.counter += 1
+            self.pdf_pages.clear()
+            self.page_seq = 1
+            self._update_pages_ui()
+        except Exception as e:
+            self._handle_error(e)
+
+    def _handle_error(self, e):
+        self.label.config(text="Ошибка!", fg="red")
+        msg = e.stderr.decode("utf-8", errors="ignore") if hasattr(e, "stderr") and e.stderr else str(e)
+        messagebox.showerror("Ошибка сканера", msg)
+
+    def open_folder(self):
+        subprocess.Popen(["xdg-open", SCAN_DIR])
+
+    def on_close(self):
+        for f in glob.glob(os.path.join(SCAN_DIR, "*")):
+            try:
+                os.remove(f)
+            except Exception:
+                pass
+        self.root.destroy()
+
+
+if __name__ == "__main__":
+    root = tk.Tk()
+    app = QuickScannerApp(root)
+    root.mainloop()
