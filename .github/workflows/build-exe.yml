@@ -1,0 +1,43 @@
+name: Build Windows EXE
+
+on:
+  push:
+    branches: [ main, master ]
+    tags: [ 'v*' ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-exe:
+    runs-on: windows-latest
+    steps:
+      - name: Получение кода из репозитория
+        uses: actions/checkout@v4
+
+      - name: Настройка Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Установка зависимостей и PyInstaller
+        run: |
+          python -m pip install --upgrade pip
+          pip install pillow pywin32 pyinstaller
+
+      - name: Сборка автономного EXE-файла
+        run: |
+          pyinstaller --noconsole --onefile --name "QuickScan" quick_scan_win.py
+
+      - name: Загрузка EXE в артефакты сборки
+        uses: actions/upload-artifact@v4
+        with:
+          name: quick-scan-windows-exe
+          path: dist/QuickScan.exe
+
+      - name: Публикация в GitHub Releases (при создании тега v*)
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v3
+        with:
+          files: dist/QuickScan.exe
