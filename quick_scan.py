@@ -27,15 +27,13 @@ class QuickScannerApp:
         self.root.resizable(False, False)
         self.counter = 1
         self.pdf_pages = []
-        self.devices_map = {}  # Отображаемое имя -> системный ID драйвера SANE
+        self.devices_map = {}
 
         self.root.protocol("WM_DELETE_WINDOW", self.on_close)
 
-        # Статус
         self.label = tk.Label(root, text="Готов к сканированию", font=("Arial", 11, "bold"))
         self.label.pack(pady=8)
 
-        # Блок выбора сканера / драйвера
         dev_frame = tk.LabelFrame(root, text="Сканер / Драйвер (SANE)", padx=8, pady=5)
         dev_frame.pack(fill=tk.X, padx=15, pady=4)
 
@@ -46,7 +44,6 @@ class QuickScannerApp:
         self.btn_refresh = tk.Button(dev_frame, text="↻", width=3, command=self.refresh_devices)
         self.btn_refresh.pack(side=tk.LEFT)
 
-        # Настройки (Режим и DPI)
         settings_frame = tk.Frame(root)
         settings_frame.pack(pady=6)
 
@@ -58,7 +55,6 @@ class QuickScannerApp:
         tk.Radiobutton(settings_frame, text="150 DPI", variable=self.dpi_var, value="150").grid(row=1, column=0, padx=8)
         tk.Radiobutton(settings_frame, text="300 DPI", variable=self.dpi_var, value="300").grid(row=1, column=1, padx=8)
 
-        # Основные кнопки сканирования
         btn_frame = tk.Frame(root)
         btn_frame.pack(pady=8)
 
@@ -74,14 +70,12 @@ class QuickScannerApp:
         )
         self.btn_pdf_page.grid(row=0, column=1, padx=6)
 
-        # Кнопка сохранения многостраничного PDF
         self.btn_save_pdf = tk.Button(
             root, text="Сохранить PDF (0 стр.)", width=33,
             bg="#c8e6c9", state=tk.DISABLED, command=self.save_pdf
         )
         self.btn_save_pdf.pack(pady=4)
 
-        # Нижняя панель кнопок
         bottom_frame = tk.Frame(root)
         bottom_frame.pack(pady=5)
 
@@ -90,7 +84,6 @@ class QuickScannerApp:
 
         tk.Label(root, text=COPYRIGHT_OWNER, font=("Arial", 8), fg="gray").pack(side=tk.BOTTOM, pady=4)
 
-        # Поиск сканеров при запуске
         self.root.after(100, self.refresh_devices)
 
     def refresh_devices(self):
@@ -100,7 +93,6 @@ class QuickScannerApp:
 
         try:
             res = subprocess.run(["scanimage", "-L"], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
-            # Пример вывода: device `epson2:libusb:001:004' is a Epson Perfection flatbed scanner
             pattern = re.compile(r"device `([^']+)' is a (.+)")
             for line in res.stdout.splitlines():
                 match = pattern.search(line)
@@ -108,7 +100,6 @@ class QuickScannerApp:
                     dev_id, dev_desc = match.group(1), match.group(2)
                     backend = dev_id.split(":")[0]
                     display_name = f"[{backend}] {dev_desc}"
-                    # На случай двух одинаковых устройств с разными драйверами
                     if display_name in self.devices_map:
                         display_name = f"{display_name} ({dev_id})"
                     self.devices_map[display_name] = dev_id
@@ -122,11 +113,10 @@ class QuickScannerApp:
                 self.device_combo["values"] = ["Сканеры не найдены"]
                 self.device_combo.current(0)
                 self.label.config(text="Сканеры не обнаружены", fg="red")
-        except Exception as e:
+        except Exception:
             self.device_combo["values"] = ["Ошибка SANE"]
             self.device_combo.current(0)
             self.label.config(text="Ошибка поиска SANE", fg="red")
-
     def show_about(self):
         messagebox.showinfo(
             "О программе",
