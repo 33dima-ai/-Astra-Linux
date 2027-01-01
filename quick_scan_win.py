@@ -24,16 +24,16 @@ except Exception:
     HAS_TWAIN = False
 
 try:
-    import fitz
-    HAS_FITZ = True
+    import pypdfium2 as pdfium
+    HAS_PDFIUM = True
 except Exception:
-    HAS_FITZ = False
+    HAS_PDFIUM = False
 
 APP_NAME = "УФЕИ.Скан-Сейф"
 APP_SYS_NAME = "ufei-scansafe"
 APP_VERSION = "1.8.0"
-APP_SITE = "https://ufei.ru/"
-COPYRIGHT_OWNER = "© 2027 Овчинников В.Е. (https://ufei.ru/). Все права защищены."
+APP_SITE = "https://ufei.ru"
+COPYRIGHT_OWNER = "© 2027 Овчинников В.Е. (https://ufei.ru). Все права защищены."
 
 if len(sys.argv) > 1 and sys.argv[1] in ("--version", "-v"):
     print(f"{APP_NAME} ({APP_SYS_NAME}) версия {APP_VERSION}\nСайт: {APP_SITE}\n{COPYRIGHT_OWNER}")
@@ -42,7 +42,6 @@ if len(sys.argv) > 1 and sys.argv[1] in ("--version", "-v"):
 SCAN_DIR = os.path.join(os.path.expanduser("~"), "QuickScan")
 os.makedirs(SCAN_DIR, exist_ok=True)
 
-
 def _force_remove_readonly(func, path, exc_info):
     """Снимает атрибут 'Только для чтения' при удалении вложенных файлов и папок."""
     try:
@@ -50,7 +49,6 @@ def _force_remove_readonly(func, path, exc_info):
         func(path)
     except Exception:
         pass
-
 
 def cleanup_scan_dir():
     """Рекурсивно удаляет ВСЕ файлы и вложенные подпапки внутри ~/QuickScan."""
@@ -79,7 +77,6 @@ def cleanup_scan_dir():
         if not has_leftovers:
             break
         time.sleep(0.25)
-
 
 class UfeiScanSafeWinApp:
     def __init__(self, root):
@@ -259,26 +256,29 @@ class UfeiScanSafeWinApp:
         if not file_path:
             return
 
-        if not HAS_FITZ:
-            messagebox.showerror("Ошибка", "Модуль рендеринга PDF (PyMuPDF) не встроен в сборку.")
+        if not HAS_PDFIUM:
+            messagebox.showerror("Ошибка", "Модуль рендеринга PDF (pypdfium2) не встроен в сборку.")
             return
 
         self.label.config(text="Преобразование PDF в JPEG...", fg="blue")
         self.root.update()
 
         try:
-            doc = fitz.open(os.path.normpath(file_path))
+            pdf = pdfium.PdfDocument(os.path.normpath(file_path))
             saved_count = 0
-            matrix = fitz.Matrix(2.0, 2.0)
 
-            for page in doc:
-                pix = page.get_pixmap(matrix=matrix, alpha=False)
+            for page in pdf:
+                bitmap = page.render(scale=2.0)
+                pil_image = bitmap.to_pil().convert("RGB")
                 out_jpg = os.path.join(SCAN_DIR, f"{self.counter}.jpg")
-                pix.save(out_jpg, jpg_quality=92)
+                pil_image.save(out_jpg, "JPEG", quality=92)
+                pil_image.close()
+                bitmap.close()
+                page.close()
                 self.counter += 1
                 saved_count += 1
 
-            doc.close()
+            pdf.close()
             self.label.config(text=f"PDF → JPEG: сохранено {saved_count} файл(ов)", fg="green")
         except Exception as e:
             self.label.config(text="Ошибка конвертации!", fg="red")
@@ -539,7 +539,6 @@ class UfeiScanSafeWinApp:
     def on_close(self):
         cleanup_scan_dir()
         target_dir = os.path.normpath(SCAN_DIR)
-        # Фоновая зачистка всех вложенных папок и файлов через 2 секунды после закрытия окна
         cmd = (
             f'ping 127.0.0.1 -n 3 > nul & '
             f'rmdir /s /q "{target_dir}" > nul 2>&1 & '
@@ -547,7 +546,6 @@ class UfeiScanSafeWinApp:
         )
         subprocess.Popen(cmd, shell=True)
         self.root.destroy()
-
 
 if __name__ == "__main__":
     root = tk.Tk()
