@@ -1,4 +1,4 @@
-name: Build DEB for Astra Linux
+name: Build UFEI-ScanSafe DEB for Astra Linux
 
 on:
   push:
@@ -18,23 +18,23 @@ jobs:
 
       - name: Сборка .deb-пакета для Astra Linux
         run: |
-          VERSION="1.7.0"
-          PKG_DIR="quick-scan_${VERSION}_all"
+          VERSION="1.8.0"
+          PKG_DIR="ufei-scansafe_${VERSION}_all"
 
           mkdir -p "${PKG_DIR}/DEBIAN"
           mkdir -p "${PKG_DIR}/usr/bin"
           mkdir -p "${PKG_DIR}/usr/share/applications"
 
-          echo "#!/usr/bin/env python3" > "${PKG_DIR}/usr/bin/quick-scan"
-          cat quick_scan.py >> "${PKG_DIR}/usr/bin/quick-scan"
-          chmod 755 "${PKG_DIR}/usr/bin/quick-scan"
+          echo "#!/usr/bin/env python3" > "${PKG_DIR}/usr/bin/ufei-scansafe"
+          cat quick_scan.py >> "${PKG_DIR}/usr/bin/ufei-scansafe"
+          chmod 755 "${PKG_DIR}/usr/bin/ufei-scansafe"
 
-          cat << 'EOF' > "${PKG_DIR}/usr/share/applications/quick-scan.desktop"
+          cat << 'EOF' > "${PKG_DIR}/usr/share/applications/ufei-scansafe.desktop"
           [Desktop Entry]
-          Name=Быстрый сканер
-          Name[ru]=Быстрый сканер
-          Comment=Сканирование в PDF и JPEG с автоочисткой
-          Exec=/usr/bin/quick-scan
+          Name=УФЕИ.Скан-Сейф
+          Name[ru]=УФЕИ.Скан-Сейф
+          Comment=Защищённое сканирование в PDF и JPEG с автоочисткой (https://ufei.ru/)
+          Exec=/usr/bin/ufei-scansafe
           Icon=scanner
           Terminal=false
           Type=Application
@@ -42,17 +42,18 @@ jobs:
           EOF
 
           cat << 'EOF' > "${PKG_DIR}/DEBIAN/control"
-          Package: quick-scan
-          Version: 1.7.0
+          Package: ufei-scansafe
+          Version: 1.8.0
           Section: graphics
           Priority: optional
           Architecture: all
+          Homepage: https://ufei.ru/
           Depends: python3 (>= 3.7), python3-tk, python3-pil, python3-pypdf | python3-pypdf2, sane-utils, poppler-utils, xdg-utils
-          Maintainer: Ovchinnikov V.E. <email@example.com>
-          Description: Утилита для быстрого сканирования с автоочисткой
-           Программа для быстрого сканирования документов в JPEG и многостраничный PDF
-           с поддержкой загрузки PDF, конвертации PDF в JPEG, сортировки и поворота
-           страниц, а также автоудалением временных файлов при закрытии.
+          Maintainer: Ovchinnikov V.E. <info@ufei.ru>
+          Description: УФЕИ.Скан-Сейф — утилита защищённого сканирования с автоочисткой
+           Программа для оперативного сканирования документов в JPEG и многостраничный PDF,
+           конвертации PDF в JPEG, сортировки и поворота страниц с гарантированным
+           рекурсивным удалением всех временных файлов и папок из ~/QuickScan при закрытии.
           EOF
           echo "" >> "${PKG_DIR}/DEBIAN/control"
 
@@ -61,7 +62,7 @@ jobs:
       - name: Загрузка .deb в артефакты сборки
         uses: actions/upload-artifact@v4
         with:
-          name: quick-scan-astra-deb
+          name: ufei-scansafe-astra-deb
           path: "*.deb"
 
       - name: Публикация в GitHub Releases
