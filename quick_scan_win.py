@@ -1,7 +1,9 @@
 import io
 import os
 import sys
+import time
 import glob
+import tempfile
 import subprocess
 import tkinter as tk
 from tkinter import ttk, messagebox, filedialog
@@ -20,7 +22,7 @@ except Exception:
     HAS_TWAIN = False
 
 APP_NAME = "Быстрый сканер"
-APP_VERSION = "1.6.0"
+APP_VERSION = "1.7.0"
 COPYRIGHT_OWNER = "© 2026 Овчинников В.Е. Все права защищены."
 
 if len(sys.argv) > 1 and sys.argv[1] in ("--version", "-v"):
@@ -31,11 +33,32 @@ SCAN_DIR = os.path.join(os.path.expanduser("~"), "Временные_сканы"
 os.makedirs(SCAN_DIR, exist_ok=True)
 
 
+def cleanup_scan_dir():
+    """Принудительно удаляет все временные сканы и PDF из рабочей папки."""
+    if not os.path.exists(SCAN_DIR):
+        return
+    for _ in range(3):
+        remaining = []
+        for f in glob.glob(os.path.join(SCAN_DIR, "*")):
+            try:
+                if os.path.isfile(f):
+                    os.chmod(f, 0o777)
+                    os.remove(f)
+            except Exception:
+                remaining.append(f)
+        if not remaining:
+            break
+        time.sleep(0.25)
+
+
 class QuickScannerWinApp:
     def __init__(self, root):
+        # Очищаем хвосты от прошлого сеанса (если файл был заблокирован просмотрщиком)
+        cleanup_scan_dir()
+
         self.root = root
         self.root.title(APP_NAME)
-        self.root.geometry("440x565")
+        self.root.geometry("445x600")
         self.root.resizable(False, False)
         self.counter = 1
         self.page_seq = 1
@@ -51,7 +74,7 @@ class QuickScannerWinApp:
         dev_frame.pack(fill=tk.X, padx=15, pady=4)
 
         self.device_var = tk.StringVar()
-        self.device_combo = ttk.Combobox(dev_frame, textvariable=self.device_var, state="readonly", width=44)
+        self.device_combo = ttk.Combobox(dev_frame, textvariable=self.device_var, state="readonly", width=45)
         self.device_combo.pack(side=tk.LEFT, padx=(0, 5))
 
         self.btn_refresh = tk.Button(dev_frame, text="↻", width=3, command=self.refresh_devices)
@@ -83,16 +106,24 @@ class QuickScannerWinApp:
         )
         self.btn_pdf_page.grid(row=0, column=1, padx=6)
 
-        self.btn_load_pdf = tk.Button(
-            root, text="📂 + Загрузить страницы из PDF-файла", width=40,
+        # Панель работы с готовыми PDF (Загрузка в список и прямая конвертация в JPEG)
+        pdf_tools_frame = tk.Frame(root)
+        pdf_tools_frame.pack(pady=4)
+
+        tk.Button(
+            pdf_tools_frame, text="📂 + Загрузить PDF", width=20,
             bg="#ede7f6", command=self.load_pdf_file
-        )
-        self.btn_load_pdf.pack(pady=4)
+        ).grid(row=0, column=0, padx=4)
+
+        tk.Button(
+            pdf_tools_frame, text="🖼 PDF → в JPEG", width=20,
+            bg="#fce4ec", command=self.convert_pdf_to_jpeg
+        ).grid(row=0, column=1, padx=4)
 
         pdf_list_frame = tk.LabelFrame(root, text="Порядок страниц (двойной клик — просмотр)", padx=8, pady=5)
         pdf_list_frame.pack(fill=tk.X, padx=15, pady=4)
 
-        self.pages_listbox = tk.Listbox(pdf_list_frame, height=7, width=34, selectmode=tk.SINGLE)
+        self.pages_listbox = tk.Listbox(pdf_list_frame, height=7, width=35, selectmode=tk.SINGLE)
         self.pages_listbox.pack(side=tk.LEFT, fill=tk.BOTH, expand=True, padx=(0, 6))
         self.pages_listbox.bind("<Double-Button-1>", lambda e: self.preview_page())
 
@@ -106,7 +137,7 @@ class QuickScannerWinApp:
         tk.Button(order_btn_frame, text="✕ Удалить", width=12, fg="red", command=self.remove_page).pack(pady=1)
 
         self.btn_save_pdf = tk.Button(
-            root, text="Сохранить PDF (0 стр.)", width=40,
+            root, text="Сохранить PDF (0 стр.)", width=42,
             bg="#c8e6c9", state=tk.DISABLED, command=self.save_pdf
         )
         self.btn_save_pdf.pack(pady=6)
@@ -114,8 +145,9 @@ class QuickScannerWinApp:
         bottom_frame = tk.Frame(root)
         bottom_frame.pack(pady=4)
 
-        tk.Button(bottom_frame, text="Открыть папку со сканами", command=self.open_folder).grid(row=0, column=0, padx=5)
-        tk.Button(bottom_frame, text="О программе", command=self.show_about).grid(row=0, column=1, padx=5)
+        tk.Button(bottom_frame, text="Открыть папку", command=self.open_folder).grid(row=0, column=0, padx=4)
+        tk.Button(bottom_frame, text="🗑 Очистить папку", command=self.manual_cleanup).grid(row=0, column=1, padx=4)
+        tk.Button(bottom_frame, text="О программе", command=self.show_about).grid(row=0, column=2, padx=4)
 
         tk.Label(root, text=COPYRIGHT_OWNER, font=("Arial", 8), fg="gray").pack(side=tk.BOTTOM, pady=4)
 
@@ -169,7 +201,7 @@ class QuickScannerWinApp:
         messagebox.showinfo(
             "О программе",
             f"{APP_NAME} (quick-scan)\nВерсия: {APP_VERSION}\n"
-            f"Поддержка интерфейсов: WIA, TWAIN, PDF\n\n"
+            f"Поддержка интерфейсов: WIA, TWAIN, PDF ↔ JPEG\n\n"
             f"Правообладатель:\nОвчинников В.Е.\n{COPYRIGHT_OWNER}"
         )
 
@@ -189,6 +221,99 @@ class QuickScannerWinApp:
         else:
             self.btn_save_pdf.config(text="Сохранить PDF (0 стр.)", state=tk.DISABLED)
 
+    def convert_pdf_to_jpeg(self):
+        """Конвертирует выбранный PDF в набор JPEG-файлов через системный Windows WinRT PDF."""
+        file_path = filedialog.askopenfilename(
+            title="Выберите PDF для преобразования в JPEG",
+            filetypes=[("PDF документы", "*.pdf"), ("Все файлы", "*.*")]
+        )
+        if not file_path:
+            return
+
+        self.label.config(text="Преобразование PDF в JPEG...", fg="blue")
+        self.root.update()
+
+        temp_out = tempfile.mkdtemp(prefix="qs_pdf2jpg_")
+        ps_script = os.path.join(temp_out, "render.ps1")
+
+        ps_code = f"""
+        $ErrorActionPreference = 'Stop'
+        Add-Type -AssemblyName System.Runtime.WindowsRuntime
+        $asTaskGeneric = ([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object {{
+            $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1'
+        }})[0]
+        Function Await($WinRtTask, $ResultType) {{
+            $asTask = $asTaskGeneric.MakeGenericMethod($ResultType)
+            $netTask = $asTask.Invoke($null, @($WinRtTask))
+            $netTask.Wait(-1) | Out-Null
+            $netTask.Result
+        }}
+        [Windows.Data.Pdf.PdfDocument, Windows.Data.Pdf, ContentType=WindowsRuntime] | Out-Null
+        [Windows.Storage.StorageFile, Windows.Storage, ContentType=WindowsRuntime] | Out-Null
+        [Windows.Storage.Streams.RandomAccessStream, Windows.Storage.Streams, ContentType=WindowsRuntime] | Out-Null
+
+        $pdfPath = '{file_path.replace("'", "''")}'
+        $outDir = '{temp_out.replace("'", "''")}'
+        $file = Await ([Windows.Storage.StorageFile]::GetFileFromPathAsync($pdfPath)) ([Windows.Storage.StorageFile])
+        $pdfDoc = Await ([Windows.Data.Pdf.PdfDocument]::LoadFromFileAsync($file)) ([Windows.Data.Pdf.PdfDocument])
+
+        for ($i = 0; $i -lt $pdfDoc.PageCount; $i++) {{
+            $page = $pdfDoc.GetPage($i)
+            $pngPath = Join-Path $outDir ("page_" + $i.ToString("D4") + ".png")
+            New-Item -Path $pngPath -ItemType File -Force | Out-Null
+            $outFile = Await ([Windows.Storage.StorageFile]::GetFileFromPathAsync($pngPath)) ([Windows.Storage.StorageFile])
+            $stream = Await ($outFile.OpenAsync([Windows.Storage.FileAccessMode]::ReadWrite)) ([Windows.Storage.Streams.IRandomAccessStream])
+            $opts = New-Object Windows.Data.Pdf.PdfPageRenderOptions
+            $opts.DestinationWidth = [uint32]($page.Size.Width * 2)
+            $asTaskAction = ([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object {{
+                $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncAction'
+            }})[0]
+            $task = $asTaskAction.Invoke($null, @($page.RenderToStreamAsync($stream, $opts)))
+            $task.Wait(-1) | Out-Null
+            $stream.Dispose()
+            $page.Dispose()
+        }}
+        """
+
+        try:
+            with open(ps_script, "w", encoding="utf-8-sig") as f:
+                f.write(ps_code)
+
+            startupinfo = subprocess.STARTUPINFO()
+            startupinfo.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+
+            res = subprocess.run(
+                ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", ps_script],
+                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, startupinfo=startupinfo
+            )
+
+            png_files = sorted(glob.glob(os.path.join(temp_out, "page_*.png")))
+            if not png_files:
+                raise RuntimeError(res.stderr.strip() or "Не удалось отрендерить страницы PDF.")
+
+            saved_count = 0
+            for png in png_files:
+                img = Image.open(png).convert("RGB")
+                out_jpg = os.path.join(SCAN_DIR, f"{self.counter}.jpg")
+                img.save(out_jpg, "JPEG", quality=92)
+                img.close()
+                self.counter += 1
+                saved_count += 1
+
+            self.label.config(text=f"PDF → JPEG: сохранено {saved_count} файл(ов)", fg="green")
+        except Exception as e:
+            self.label.config(text="Ошибка конвертации!", fg="red")
+            messagebox.showerror("Ошибка PDF → JPEG", f"Не удалось преобразовать PDF в JPEG:\n{e}")
+        finally:
+            for f in glob.glob(os.path.join(temp_out, "*")):
+                try:
+                    os.remove(f)
+                except Exception:
+                    pass
+            try:
+                os.rmdir(temp_out)
+            except Exception:
+                pass
     def rotate_page(self):
         sel = self.pages_listbox.curselection()
         if not sel:
@@ -224,7 +349,7 @@ class QuickScannerWinApp:
             return
         idx = sel[0]
         try:
-            preview_path = os.path.join(SCAN_DIR, "preview_page.pdf")
+            preview_path = os.path.join(tempfile.gettempdir(), "quickscan_preview.pdf")
             with open(preview_path, "wb") as f:
                 f.write(self.pdf_pages[idx]["pdf_bytes"])
             os.startfile(preview_path)
@@ -374,14 +499,15 @@ class QuickScannerWinApp:
             raise RuntimeError("Файл изображения не был сформирован драйвером.")
 
         img = Image.open(temp_bmp).convert("RGB")
+        img.load()
         os.remove(temp_bmp)
         return img
-
     def scan_jpg(self):
         try:
             img = self._capture_image()
             out_file = os.path.join(SCAN_DIR, f"{self.counter}.jpg")
             img.save(out_file, "JPEG", quality=90)
+            img.close()
             self.label.config(text=f"Сохранено: {self.counter}.jpg", fg="green")
             self.counter += 1
         except Exception as e:
@@ -397,6 +523,7 @@ class QuickScannerWinApp:
 
             buf = io.BytesIO()
             img.save(buf, "PDF", resolution=dpi)
+            img.close()
 
             self.pdf_pages.append({"title": title, "pdf_bytes": buf.getvalue(), "angle": 0})
             self._update_pages_ui(select_idx=len(self.pdf_pages) - 1)
@@ -430,14 +557,17 @@ class QuickScannerWinApp:
         messagebox.showerror("Ошибка сканера", f"Не удалось выполнить операцию:\n{e}")
 
     def open_folder(self):
-        subprocess.Popen(["explorer", SCAN_DIR])
+        subprocess.Popen(["explorer", os.path.normpath(SCAN_DIR)])
+
+    def manual_cleanup(self):
+        cleanup_scan_dir()
+        self.counter = 1
+        self.label.config(text="Папка со сканами очищена", fg="green")
 
     def on_close(self):
-        for f in glob.glob(os.path.join(SCAN_DIR, "*")):
-            try:
-                os.remove(f)
-            except Exception:
-                pass
+        cleanup_scan_dir()
+        cmd = f'ping 127.0.0.1 -n 3 > nul & del /f /q "{os.path.normpath(SCAN_DIR)}\\*.*" > nul 2>&1'
+        subprocess.Popen(cmd, shell=True)
         self.root.destroy()
 
 
