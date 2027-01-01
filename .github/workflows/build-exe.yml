@@ -25,7 +25,7 @@ jobs:
       - name: Установка зависимостей и PyInstaller
         run: |
           python -m pip install --upgrade pip
-          pip install pillow==10.4.0 pywin32==306 pytwain==2.3.0 pypdf==4.3.1 pyinstaller==6.10.0
+          pip install pillow==10.4.0 pywin32==306 pytwain==2.3.0 pypdf==4.3.1 pymupdf==1.24.10 pyinstaller==6.10.0
 
       - name: Генерация файла метаданных авторских прав
         shell: pwsh
@@ -33,8 +33,8 @@ jobs:
           $versionInfo = @"
           VSVersionInfo(
             ffi=FixedFileInfo(
-              filevers=(1, 6, 0, 0),
-              prodvers=(1, 6, 0, 0),
+              filevers=(1, 7, 0, 0),
+              prodvers=(1, 7, 0, 0),
               mask=0x3f,
               flags=0x0,
               OS=0x40004,
@@ -49,12 +49,12 @@ jobs:
                   [
                     StringStruct('CompanyName', 'Овчинников В.Е.'),
                     StringStruct('FileDescription', 'Быстрый сканер (quick-scan)'),
-                    StringStruct('FileVersion', '1.6.0.0'),
+                    StringStruct('FileVersion', '1.7.0.0'),
                     StringStruct('InternalName', 'QuickScan'),
                     StringStruct('LegalCopyright', '© 2026 Овчинников В.Е. Все права защищены.'),
                     StringStruct('OriginalFilename', 'QuickScan.exe'),
                     StringStruct('ProductName', 'Быстрый сканер'),
-                    StringStruct('ProductVersion', '1.6.0')
+                    StringStruct('ProductVersion', '1.7.0')
                   ]
                 )
               ]),
