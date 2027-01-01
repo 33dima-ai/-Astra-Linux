@@ -20,8 +20,8 @@ except ImportError:
 APP_NAME = "УФЕИ.Скан-Сейф"
 APP_SYS_NAME = "ufei-scansafe"
 APP_VERSION = "1.8.0"
-APP_SITE = "https://ufei.ru/"
-COPYRIGHT_OWNER = "© 2027 Овчинников В.Е. (https://ufei.ru/). Все права защищены."
+APP_SITE = "https://ufei.ru"
+COPYRIGHT_OWNER = "© 2027 Овчинников В.Е. (https://ufei.ru). Все права защищены."
 
 if len(sys.argv) > 1 and sys.argv[1] in ("--version", "-v"):
     print(f"{APP_NAME} ({APP_SYS_NAME}) версия {APP_VERSION}\nСайт: {APP_SITE}\n{COPYRIGHT_OWNER}")
@@ -30,14 +30,12 @@ if len(sys.argv) > 1 and sys.argv[1] in ("--version", "-v"):
 SCAN_DIR = os.path.expanduser("~/QuickScan")
 os.makedirs(SCAN_DIR, exist_ok=True)
 
-
 def _force_remove_readonly(func, path, exc_info):
     try:
         os.chmod(path, stat.S_IWRITE | stat.S_IREAD | stat.S_IEXEC)
         func(path)
     except Exception:
         pass
-
 
 def cleanup_scan_dir():
     """Рекурсивно удаляет ВСЕ файлы и вложенные подпапки внутри ~/QuickScan."""
@@ -55,7 +53,6 @@ def cleanup_scan_dir():
                 os.remove(full_path)
         except Exception:
             pass
-
 
 class UfeiScanSafeApp:
     def __init__(self, root):
@@ -443,7 +440,6 @@ class UfeiScanSafeApp:
     def on_close(self):
         cleanup_scan_dir()
         self.root.destroy()
-
 
 if __name__ == "__main__":
     root = tk.Tk()
