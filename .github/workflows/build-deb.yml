@@ -25,12 +25,10 @@ jobs:
           mkdir -p "${PKG_DIR}/usr/bin"
           mkdir -p "${PKG_DIR}/usr/share/applications"
 
-          # Формируем исполняемый файл
           echo "#!/usr/bin/env python3" > "${PKG_DIR}/usr/bin/quick-scan"
           cat quick_scan.py >> "${PKG_DIR}/usr/bin/quick-scan"
           chmod 755 "${PKG_DIR}/usr/bin/quick-scan"
 
-          # Создаем ярлык для рабочего стола Fly в Astra Linux
           cat << 'EOF' > "${PKG_DIR}/usr/share/applications/quick-scan.desktop"
           [Desktop Entry]
           Name=Быстрый сканер
@@ -43,7 +41,6 @@ jobs:
           Categories=Graphics;Scanning;
           EOF
 
-          # Генерируем манифест DEBIAN/control (совместимо с Astra Linux 1.7 и 1.8)
           cat << 'EOF' > "${PKG_DIR}/DEBIAN/control"
           Package: quick-scan
           Version: 1.7.0
@@ -59,7 +56,6 @@ jobs:
           EOF
           echo "" >> "${PKG_DIR}/DEBIAN/control"
 
-          # Собираем .deb с классическим сжатием xz (совместимо со старым dpkg в Astra 1.7)
           dpkg-deb -Zxz --build --root-owner-group "${PKG_DIR}"
 
       - name: Загрузка .deb в артефакты сборки
