@@ -17,6 +17,12 @@ try:
 except ImportError:
     from PyPDF2 import PdfReader, PdfWriter
 
+try:
+    import pypdfium2 as pdfium
+    HAS_PDFIUM = True
+except Exception:
+    HAS_PDFIUM = False
+
 APP_NAME = "УФЕИ.Скан-Сейф"
 APP_SYS_NAME = "ufei-scansafe"
 APP_VERSION = "1.8.0"
@@ -226,6 +232,25 @@ class UfeiScanSafeApp:
         prefix = os.path.join(temp_out, "page")
 
         try:
+            # 1. Если вшит pypdfium2 (автономный бинарник) — рендерим напрямую без внешних утилит
+            if HAS_PDFIUM:
+                pdf = pdfium.PdfDocument(file_path)
+                saved_count = 0
+                for page in pdf:
+                    bitmap = page.render(scale=2.0)
+                    pil_image = bitmap.to_pil().convert("RGB")
+                    out_jpg = os.path.join(SCAN_DIR, f"{self.counter}.jpg")
+                    pil_image.save(out_jpg, "JPEG", quality=92)
+                    pil_image.close()
+                    bitmap.close()
+                    page.close()
+                    self.counter += 1
+                    saved_count += 1
+                pdf.close()
+                self.label.config(text=f"PDF → JPEG: сохранено {saved_count} файл(ов)", fg="green")
+                return
+
+            # 2. Резервный вариант через системную утилиту pdftoppm (для .deb-пакета)
             res = subprocess.run(
                 ["pdftoppm", "-jpeg", "-jpegopt", "quality=92", "-r", "150", file_path, prefix],
                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True
