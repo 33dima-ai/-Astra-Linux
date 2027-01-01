@@ -33,7 +33,7 @@ jobs:
           [Desktop Entry]
           Name=УФЕИ.Скан-Сейф
           Name[ru]=УФЕИ.Скан-Сейф
-          Comment=Защищённое сканирование в PDF и JPEG с автоочисткой (https://ufei.ru/)
+          Comment=Защищённое сканирование в PDF и JPEG с автоочисткой (https://ufei.ru)
           Exec=/usr/bin/ufei-scansafe
           Icon=scanner
           Terminal=false
@@ -47,7 +47,7 @@ jobs:
           Section: graphics
           Priority: optional
           Architecture: all
-          Homepage: https://ufei.ru/
+          Homepage: https://ufei.ru
           Depends: python3 (>= 3.7), python3-tk, python3-pil, python3-pypdf | python3-pypdf2, sane-utils, poppler-utils, xdg-utils
           Maintainer: Ovchinnikov V.E. <info@ufei.ru>
           Description: УФЕИ.Скан-Сейф — утилита защищённого сканирования с автоочисткой
