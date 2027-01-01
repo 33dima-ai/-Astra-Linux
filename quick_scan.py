@@ -2,8 +2,10 @@ import io
 import os
 import re
 import sys
+import stat
 import time
 import glob
+import shutil
 import tempfile
 import subprocess
 import tkinter as tk
@@ -15,37 +17,53 @@ try:
 except ImportError:
     from PyPDF2 import PdfReader, PdfWriter
 
-APP_NAME = "Быстрый сканер"
-APP_VERSION = "1.7.0"
-COPYRIGHT_OWNER = "© 2026 Овчинников В.Е. Все права защищены."
+APP_NAME = "УФЕИ.Скан-Сейф"
+APP_SYS_NAME = "ufei-scansafe"
+APP_VERSION = "1.8.0"
+APP_SITE = "https://ufei.ru/"
+COPYRIGHT_OWNER = "© 2027 Овчинников В.Е. (https://ufei.ru/). Все права защищены."
 
 if len(sys.argv) > 1 and sys.argv[1] in ("--version", "-v"):
-    print(f"{APP_NAME} (quick-scan) версия {APP_VERSION}\n{COPYRIGHT_OWNER}")
+    print(f"{APP_NAME} ({APP_SYS_NAME}) версия {APP_VERSION}\nСайт: {APP_SITE}\n{COPYRIGHT_OWNER}")
     sys.exit(0)
 
-SCAN_DIR = os.path.expanduser("~/Временные_сканы")
+SCAN_DIR = os.path.expanduser("~/QuickScan")
 os.makedirs(SCAN_DIR, exist_ok=True)
 
 
+def _force_remove_readonly(func, path, exc_info):
+    try:
+        os.chmod(path, stat.S_IWRITE | stat.S_IREAD | stat.S_IEXEC)
+        func(path)
+    except Exception:
+        pass
+
+
 def cleanup_scan_dir():
-    """Удаляет все временные сканы и PDF из рабочей папки."""
+    """Рекурсивно удаляет ВСЕ файлы и вложенные подпапки внутри ~/QuickScan."""
     if not os.path.exists(SCAN_DIR):
+        os.makedirs(SCAN_DIR, exist_ok=True)
         return
-    for f in glob.glob(os.path.join(SCAN_DIR, "*")):
+
+    for entry in os.listdir(SCAN_DIR):
+        full_path = os.path.join(SCAN_DIR, entry)
         try:
-            if os.path.isfile(f):
-                os.remove(f)
+            if os.path.isdir(full_path) and not os.path.islink(full_path):
+                shutil.rmtree(full_path, onerror=_force_remove_readonly)
+            else:
+                os.chmod(full_path, stat.S_IWRITE | stat.S_IREAD)
+                os.remove(full_path)
         except Exception:
             pass
 
 
-class QuickScannerApp:
+class UfeiScanSafeApp:
     def __init__(self, root):
         cleanup_scan_dir()
 
         self.root = root
-        self.root.title(APP_NAME)
-        self.root.geometry("465x600")
+        self.root.title(f"{APP_NAME} — {APP_SITE}")
+        self.root.geometry("465x605")
         self.root.resizable(False, False)
         self.counter = 1
         self.page_seq = 1
@@ -131,8 +149,8 @@ class QuickScannerApp:
         bottom_frame = tk.Frame(root)
         bottom_frame.pack(pady=4)
 
-        tk.Button(bottom_frame, text="Открыть папку", command=self.open_folder).grid(row=0, column=0, padx=4)
-        tk.Button(bottom_frame, text="🗑 Очистить папку", command=self.manual_cleanup).grid(row=0, column=1, padx=4)
+        tk.Button(bottom_frame, text="Открыть QuickScan", command=self.open_folder).grid(row=0, column=0, padx=4)
+        tk.Button(bottom_frame, text="🗑 Очистить всё", command=self.manual_cleanup).grid(row=0, column=1, padx=4)
         tk.Button(bottom_frame, text="О программе", command=self.show_about).grid(row=0, column=2, padx=4)
 
         tk.Label(root, text=COPYRIGHT_OWNER, font=("Arial", 8), fg="gray").pack(side=tk.BOTTOM, pady=4)
@@ -173,8 +191,10 @@ class QuickScannerApp:
     def show_about(self):
         messagebox.showinfo(
             "О программе",
-            f"{APP_NAME} (quick-scan)\nВерсия: {APP_VERSION}\n"
-            f"Поддержка интерфейсов: SANE, PDF ↔ JPEG\n\n"
+            f"{APP_NAME} ({APP_SYS_NAME})\n"
+            f"Версия: {APP_VERSION}\n"
+            f"Официальный сайт: {APP_SITE}\n"
+            f"Рабочий каталог: {SCAN_DIR}\n\n"
             f"Правообладатель:\nОвчинников В.Е.\n{COPYRIGHT_OWNER}"
         )
 
@@ -195,7 +215,6 @@ class QuickScannerApp:
             self.btn_save_pdf.config(text="Сохранить PDF (0 стр.)", state=tk.DISABLED)
 
     def convert_pdf_to_jpeg(self):
-        """Конвертирует выбранный PDF в набор JPEG-файлов через утилиту pdftoppm."""
         file_path = filedialog.askopenfilename(
             title="Выберите PDF для преобразования в JPEG",
             filetypes=[("PDF документы", "*.pdf"), ("Все файлы", "*.*")]
@@ -206,7 +225,7 @@ class QuickScannerApp:
         self.label.config(text="Преобразование PDF в JPEG...", fg="blue")
         self.root.update()
 
-        temp_out = tempfile.mkdtemp(prefix="qs_pdf2jpg_")
+        temp_out = tempfile.mkdtemp(prefix="ufei_pdf2jpg_")
         prefix = os.path.join(temp_out, "page")
 
         try:
@@ -234,15 +253,7 @@ class QuickScannerApp:
             self.label.config(text="Ошибка конвертации!", fg="red")
             messagebox.showerror("Ошибка PDF → JPEG", f"Не удалось преобразовать PDF в JPEG:\n{e}")
         finally:
-            for f in glob.glob(os.path.join(temp_out, "*")):
-                try:
-                    os.remove(f)
-                except Exception:
-                    pass
-            try:
-                os.rmdir(temp_out)
-            except Exception:
-                pass
+            shutil.rmtree(temp_out, ignore_errors=True)
 
     def rotate_page(self):
         sel = self.pages_listbox.curselection()
@@ -279,7 +290,7 @@ class QuickScannerApp:
             return
         idx = sel[0]
         try:
-            preview_path = os.path.join(tempfile.gettempdir(), "quickscan_preview.pdf")
+            preview_path = os.path.join(tempfile.gettempdir(), "ufei_scansafe_preview.pdf")
             with open(preview_path, "wb") as f:
                 f.write(self.pdf_pages[idx]["pdf_bytes"])
             subprocess.Popen(["xdg-open", preview_path])
@@ -421,12 +432,13 @@ class QuickScannerApp:
         messagebox.showerror("Ошибка сканера", msg)
 
     def open_folder(self):
+        os.makedirs(SCAN_DIR, exist_ok=True)
         subprocess.Popen(["xdg-open", SCAN_DIR])
 
     def manual_cleanup(self):
         cleanup_scan_dir()
         self.counter = 1
-        self.label.config(text="Папка со сканами очищена", fg="green")
+        self.label.config(text="Папка QuickScan полностью очищена", fg="green")
 
     def on_close(self):
         cleanup_scan_dir()
@@ -435,5 +447,5 @@ class QuickScannerApp:
 
 if __name__ == "__main__":
     root = tk.Tk()
-    app = QuickScannerApp(root)
+    app = UfeiScanSafeApp(root)
     root.mainloop()
